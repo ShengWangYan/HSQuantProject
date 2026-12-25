@@ -1,5 +1,11 @@
 # HSQuant
 
+我是一个高三学生，这个项目是我从高二开始想开发的，但是现在完成了这一版，之前做过很多，大多不符合预期。
+我能力有限，我学习的是文科。语言学习和其他知识很欠缺。大部分使用AI来进行开发。
+我在学校也是情绪非常不稳定，在学校也很压抑。
+我不知道这个软件能给我带来什么，我现在正处在迷茫的状态。
+希望可以有一些高素质人才帮助我开发软件，指出错误，把软件做的更好，让我向正确道路上前进。
+
 ## 如何登录查看？
 
 所有协作者使用同一组公开演示账号：
@@ -11,7 +17,19 @@
 
 ## 编译
 
-需要 Windows 10/11 x64，以及 .NET 8 SDK。
+需要 Windows 10/11 x64，以及 .NET 8 SD
+
+
+软件的实时使用界面：
+
+<img width="1346" height="893" alt="product" src="https://github.com/user-attachments/assets/d0ec5f11-1413-4336-bed5-85cb81f233ed" />
+<img width="684" height="459" alt="P1" src="https://github.com/user-attachments/assets/5265fa8d-8cf7-47fe-8abe-58d1b6172014" />
+<img width="685" height="457" alt="P2" src="https://github.com/user-attachments/assets/1e5309e1-6247-4a5e-bea3-ccad40313670" />
+<img width="382" height="312" alt="P3" src="https://github.com/user-attachments/assets/cc343ff1-5750-46d7-b0b2-c111ee740e00" />
+<img width="442" height="340" alt="P4" src="https://github.com/user-attachments/assets/4b49329a-dc69-419a-9f68-e89e232f22f5" />
+<img width="341" height="243" alt="P5" src="https://github.com/user-attachments/assets/d9bc6724-fec5-4661-9bb1-bf3f66e72df2" />
+
+
 
 ```bat
 dev.cmd
