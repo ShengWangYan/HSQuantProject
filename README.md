@@ -24,7 +24,7 @@
 
 ## 编译
 
-需要 Windows 10/11 x64，以及 .NET 8 SD
+需要 Windows 10/11 x64，以及 .NET 8 SDK
 
 
 软件的实时使用界面：
