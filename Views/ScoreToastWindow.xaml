@@ -1,0 +1,132 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  学生端"老师刚加减分"的通知窗（贴在屏幕右下角、任务栏之上）。
+
+  ★ 版式照 Windows 11 通知来，但只用最朴素的三个格：
+      左：动图（紧贴窗口左边缘、铺满整高）
+      中：一列文字（应用名+时间 / 标题 / 正文）
+      右：关闭按钮
+    没有嵌套容器、没有自绘、没有描边 —— 整块就是一层平铺的底色，
+    外面那圈系统画的 1px 窗口描边也一并去掉了（见 ScoreToastWindow.xaml.cs）。
+  ★ 全部用系统主题画刷与系统文字样式，深浅色自动跟随。
+
+  ★★ 四角是**直角**（CornerRadius="0"）、且窗口本身也不切圆角
+     （见 ScoreToastWindow.xaml.cs 里的 WindowChrome.SquareCorners）：
+     原来这里写的是 8，圆角外面那四小块是**没涂色的**区域 ——
+     卡片底色是浅灰，那四块露出的却是白的，看着像四个白角没填满。
+     WinUI 做不到"窗口按圆角透明"（要分层窗口那套），
+     所以这类整块平铺底色的窗口只能要直角：矩形四角都涂上底色，才没有空白。
+-->
+<Window
+    x:Class="HensieyeQuant.Views.ScoreToastWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <Grid x:Name="Card"
+          CornerRadius="0"
+          Background="{ThemeResource SolidBackgroundFillColorSecondaryBrush}"
+          Tapped="Card_Tapped">
+
+        <Grid.ColumnDefinitions>
+            <!-- 左：动图（宽度 = 卡片高度，方图正好铺满） -->
+            <ColumnDefinition Width="Auto" />
+            <!-- 中：文字 -->
+            <ColumnDefinition Width="*" />
+            <!-- 右：关闭 -->
+            <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+
+        <!-- 左侧动图：Height 交给布局（铺满卡片整高），UniformToFill 保证不拉伸变形 -->
+        <Image x:Name="LeftImage"
+               Grid.Column="0"
+               Width="120"
+               VerticalAlignment="Stretch"
+               Stretch="UniformToFill" />
+
+        <StackPanel Grid.Column="1"
+                    Margin="14,12"
+                    Spacing="4"
+                    VerticalAlignment="Center">
+
+            <!-- ★ 这一行**必须是 Grid、不能用横向 StackPanel**：
+                 横向 StackPanel 里每个子元素都按"自己要多宽"排，一放不下就
+                 整体溢出 —— 表现是**最后那个元素被挤没了、倒数第二个被切一半**
+                 （加了端标签之后正好在这一行溢出，如图）。
+                 Grid 里"应用名"占 *（放不下就自己省略号），端标签与时间占 Auto
+                 （永远完整显示）：谁都可以让位，唯独这两样不能缺。 -->
+            <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <!-- ★ 应用名就是应用名，**不带"· 新消息"**（2026-10 改）：
+                     这张窗两端都用 —— 教室端弹的是老师端的加减分，班主任端弹的是
+                     "学生在表格上做了什么"，写死"新消息"在后者身上是错的。
+                     ★ TextWrapping="NoWrap" 必须有：CaptionTextBlockStyle 自带换行，
+                       那样一挤就折成两行、把下面几行往下顶（见上面 Grid 的说明）。
+                       这一行宁可省略号，也不许变成两行。 -->
+                <TextBlock x:Name="AppNameText"
+                           Grid.Column="0"
+                           Text="Hensieye"
+                           Style="{StaticResource CaptionTextBlockStyle}"
+                           TextWrapping="NoWrap"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                           TextTrimming="CharacterEllipsis" />
+
+                <!-- ★ 这枚标签写清**是哪一端做的**（老师端 / 学生端，见 ScoreToastWindow.Fill）：
+                     这张弹窗两端都会用，而且规则是"哪一端弹给另一端的看" ——
+                     教室端弹出来的是老师端的操作、班主任端弹出来的是学生端的操作。
+                     不标出来，收到的人分不清是"对面干的"还是"自己刚点的"。
+                     ★ 认不出端（更早的、没写 actor 的旧记录）→ 整枚标签收起，不留空方框。 -->
+                <Border x:Name="SideChip"
+                        Grid.Column="1"
+                        Padding="6,0"
+                        CornerRadius="4"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                        VerticalAlignment="Center"
+                        Visibility="Collapsed">
+                    <TextBlock x:Name="SideText"
+                               Style="{StaticResource CaptionTextBlockStyle}"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                </Border>
+
+                <TextBlock x:Name="TimeText"
+                           Grid.Column="2"
+                           Style="{StaticResource CaptionTextBlockStyle}"
+                           Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+            </Grid>
+
+            <!-- 标题：学号 姓名 -->
+            <TextBlock x:Name="TitleText"
+                       Style="{StaticResource BodyStrongTextBlockStyle}"
+                       TextTrimming="CharacterEllipsis" />
+
+            <!-- 正文：加减分明细 + 缘由 -->
+            <TextBlock x:Name="BodyText"
+                       Style="{StaticResource BodyTextBlockStyle}"
+                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                       TextWrapping="Wrap"
+                       MaxLines="3"
+                       TextTrimming="CharacterEllipsis" />
+        </StackPanel>
+
+        <!-- 关闭：只把这扇通知关掉，不打开主界面（点卡片本身才会打开） -->
+        <Button Grid.Column="2"
+                Click="Close_Click"
+                Margin="0,8,8,0"
+                VerticalAlignment="Top"
+                Padding="0"
+                Width="24" Height="24"
+                Background="Transparent"
+                BorderThickness="0"
+                CornerRadius="4"
+                ToolTipService.ToolTip="关闭通知">
+            <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                      Glyph="&#xE711;" FontSize="11" />
+        </Button>
+    </Grid>
+</Window>

@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="HensieyeQuant.Views.DesktopRailWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!-- 底色固定深色：改窗尺寸/Cloak 揭开时不会先闪系统白底 -->
+    <Grid x:Name="Shell" Background="#FF202020">
+        <Button x:Name="EdgeButton"
+                MinWidth="0"
+                MinHeight="0"
+                Padding="0"
+                Margin="0"
+                HorizontalAlignment="Stretch"
+                VerticalAlignment="Stretch"
+                HorizontalContentAlignment="Center"
+                VerticalContentAlignment="Center"
+                BorderThickness="0"
+                CornerRadius="0"
+                Click="Edge_Click">
+            <Button.Resources>
+                <SolidColorBrush x:Key="ButtonBorderBrush" Color="Transparent" />
+                <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="Transparent" />
+                <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="Transparent" />
+                <SolidColorBrush x:Key="ButtonBorderBrushDisabled" Color="Transparent" />
+                <SolidColorBrush x:Key="ButtonBackground" Color="#FF202020" />
+                <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#FF282828" />
+                <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#FF181818" />
+                <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="#FF202020" />
+            </Button.Resources>
+        </Button>
+
+        <!-- 展开层：尺寸跳变在 Cloak 里完成；可见阶段只做整窗滑入/滑出 -->
+        <Grid x:Name="ExpandedRoot"
+              Visibility="Collapsed"
+              IsHitTestVisible="False"
+              Background="{ThemeResource SolidBackgroundFillColorSecondaryBrush}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <Grid Padding="8,6,8,6"
+                  BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+                  BorderThickness="0,0,0,1">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <TextBlock x:Name="RailTitle"
+                           VerticalAlignment="Center"
+                           Style="{StaticResource BodyStrongTextBlockStyle}" />
+
+                <Button x:Name="CollapseButton"
+                        Grid.Column="1"
+                        MinWidth="32"
+                        MinHeight="32"
+                        Width="32"
+                        Height="32"
+                        Padding="0"
+                        Click="Collapse_Click" />
+            </Grid>
+
+            <Pivot x:Name="Sections" Grid.Row="1">
+                <PivotItem x:Name="MessagesItem">
+                    <ScrollViewer x:Name="MessagesScroll"
+                                  VerticalScrollBarVisibility="Auto"
+                                  HorizontalScrollMode="Disabled">
+                        <Grid x:Name="MessagesHost" Padding="8,4,8,8" />
+                    </ScrollViewer>
+                </PivotItem>
+                <!-- 计分：无外层滚动，顶栏/字母由内容 Grid 钉住，仅中间卡片区滚动 -->
+                <PivotItem x:Name="ScoreItem">
+                    <Grid x:Name="ScoreHost" Padding="8,4,8,8" />
+                </PivotItem>
+                <!-- 班级数据：长条卡字段完整；列表可上下滑看全班 -->
+                <PivotItem x:Name="DataItem">
+                    <ScrollViewer x:Name="DataScroll"
+                                  VerticalScrollBarVisibility="Auto"
+                                  HorizontalScrollBarVisibility="Disabled"
+                                  HorizontalScrollMode="Disabled">
+                        <Grid x:Name="DataHost" Padding="8,4,8,8" />
+                    </ScrollViewer>
+                </PivotItem>
+
+                <!-- ★ 2026-12-04：快捷工具做成**第 4 个标签页** ——
+                     和"消息 / 计分 / 班级数据"同一排、同一种写法。
+                     功能列表已按用户要求移除，先占位显示"未开发"。 -->
+                <PivotItem x:Name="ToolsItem" Header="快捷工具">
+                    <TextBlock Text="未开发"
+                               Style="{StaticResource SubtitleTextBlockStyle}"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               HorizontalAlignment="Center"
+                               VerticalAlignment="Center" />
+                </PivotItem>
+            </Pivot>
+        </Grid>
+    </Grid>
+</Window>

@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ContentDialog
+    x:Class="HensieyeQuant.Views.AvatarCropDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="调整头像"
+    PrimaryButtonText="使用这张"
+    CloseButtonText="取消"
+    DefaultButton="Primary"
+    PrimaryButtonClick="OnPrimaryClick">
+
+    <!-- ★ 正方形取景框 + 缩放滑条：拖动图片调整构图，确认后导出居中裁剪的 JPEG。 -->
+    <StackPanel Spacing="12" Width="360">
+        <TextBlock Text="拖动图片调整位置，用滑条缩放。圆内区域会保存为头像。"
+                   TextWrapping="Wrap"
+                   Opacity="0.75"
+                   FontSize="12" />
+
+        <Grid x:Name="Stage"
+              Width="320"
+              Height="320"
+              HorizontalAlignment="Center"
+              Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
+              CornerRadius="8"
+              ManipulationMode="TranslateX,TranslateY"
+              ManipulationDelta="Stage_ManipulationDelta"
+              PointerWheelChanged="Stage_PointerWheelChanged">
+
+            <Image x:Name="Preview"
+                   Stretch="Uniform"
+                   HorizontalAlignment="Center"
+                   VerticalAlignment="Center"
+                   IsHitTestVisible="False">
+                <Image.RenderTransform>
+                    <TransformGroup>
+                        <ScaleTransform x:Name="ImgScale" ScaleX="1" ScaleY="1" />
+                        <TranslateTransform x:Name="ImgShift" />
+                    </TransformGroup>
+                </Image.RenderTransform>
+            </Image>
+
+            <!-- 暗角 + 圆形取景（只作引导，真正裁剪按正方形中心区域） -->
+            <Ellipse Width="280"
+                     Height="280"
+                     HorizontalAlignment="Center"
+                     VerticalAlignment="Center"
+                     Stroke="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                     StrokeThickness="2"
+                     IsHitTestVisible="False" />
+        </Grid>
+
+        <Slider x:Name="ZoomSlider"
+                Header="缩放"
+                Minimum="1"
+                Maximum="3"
+                StepFrequency="0.05"
+                Value="1"
+                ValueChanged="ZoomSlider_ValueChanged" />
+    </StackPanel>
+</ContentDialog>

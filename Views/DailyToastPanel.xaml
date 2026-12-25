@@ -1,0 +1,195 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  今日总结面板（悬浮窗与软件内弹窗共用）。
+
+  ★ 全部使用 WinUI 3 的系统主题资源，不自己调色：
+      CardBackgroundFillColorDefaultBrush / CardStrokeColorDefaultBrush
+      DividerStrokeColorDefaultBrush / TextFillColorPrimaryBrush
+      SystemFillColorSuccessBrush（正分）/ SystemFillColorCriticalBrush（负分）
+      TitleTextBlockStyle / BodyStrongTextBlockStyle / CaptionTextBlockStyle
+      AccentButtonStyle
+    → 浅色/深色、无障碍对比度、圆角与间距都由系统给，跟随系统观感。
+-->
+<UserControl
+    x:Class="HensieyeQuant.Views.DailyToastPanel"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:core="using:HensieyeQuant.Core"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d">
+
+    <UserControl.Resources>
+        <!-- 紧凑行模板：播报窗是两列并排的窄弹窗，宽度不够摆卡片，
+             所以这里用"行"（每日整理整页里用的是卡片，见 DailyViewPage）。
+             ★ 正分 / 负分共用这一份：颜色由模型里的 PositiveVisibility / NegativeVisibility
+               在两条 TextBlock 里二选一（绑普通属性，不在 XAML 里调函数）。 -->
+        <DataTemplate x:Key="DailyStudentRowTemplate" x:DataType="core:DailyStudent">
+            <Grid ColumnSpacing="10">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <TextBlock Grid.Column="0"
+                           Text="{x:Bind DisplayName}"
+                           Style="{StaticResource BodyStrongTextBlockStyle}"
+                           VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis" />
+
+                <StackPanel Grid.Column="1" Spacing="0" HorizontalAlignment="Right">
+                    <TextBlock Text="{x:Bind TotalText}"
+                               Style="{StaticResource SubtitleTextBlockStyle}"
+                               HorizontalAlignment="Right"
+                               Foreground="{ThemeResource SystemFillColorSuccessBrush}"
+                               Visibility="{x:Bind PositiveVisibility}" />
+                    <TextBlock Text="{x:Bind TotalText}"
+                               Style="{StaticResource SubtitleTextBlockStyle}"
+                               HorizontalAlignment="Right"
+                               Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                               Visibility="{x:Bind NegativeVisibility}" />
+                    <TextBlock Text="{x:Bind DayDeltaLabel}"
+                               Style="{StaticResource CaptionTextBlockStyle}"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               HorizontalAlignment="Right" />
+                </StackPanel>
+            </Grid>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <Grid Padding="20,16,20,16" RowSpacing="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- ==================== 标题 ==================== -->
+        <StackPanel Grid.Row="0" Spacing="2">
+            <TextBlock Text="今日总结"
+                       Style="{StaticResource TitleTextBlockStyle}" />
+            <TextBlock x:Name="SubtitleText"
+                       Style="{StaticResource CaptionTextBlockStyle}"
+                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+        </StackPanel>
+
+        <!-- ==================== 两列名单 ==================== -->
+        <Grid Grid.Row="1" ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <!-- 左：总分为正 -->
+            <Border Grid.Column="0"
+                    Padding="12,10"
+                    CornerRadius="{ThemeResource OverlayCornerRadius}"
+                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                    BorderThickness="1"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
+                <Grid RowSpacing="6">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <TextBlock Grid.Row="0"
+                               Text="总分为正"
+                               Style="{StaticResource BodyStrongTextBlockStyle}"
+                               Foreground="{ThemeResource SystemFillColorSuccessBrush}" />
+
+                    <TextBlock x:Name="EmptyPositive"
+                               Grid.Row="1"
+                               Text="没有正分的学生"
+                               Style="{StaticResource CaptionTextBlockStyle}"
+                               Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+
+                    <ListView x:Name="PositiveList"
+                              Grid.Row="1"
+                              Padding="0"
+                              SelectionMode="None"
+                              IsItemClickEnabled="False"
+                              Background="Transparent"
+                              ItemTemplate="{StaticResource DailyStudentRowTemplate}">
+                        <ListView.ItemContainerStyle>
+                            <Style TargetType="ListViewItem">
+                                <Setter Property="Background" Value="Transparent" />
+                                <Setter Property="Padding" Value="0" />
+                                <Setter Property="Margin" Value="0,0,0,4" />
+                                <Setter Property="MinHeight" Value="0" />
+                                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                            </Style>
+                        </ListView.ItemContainerStyle>
+                    </ListView>
+                </Grid>
+            </Border>
+
+            <!-- 右：总分为负 -->
+            <Border Grid.Column="1"
+                    Padding="12,10"
+                    CornerRadius="{ThemeResource OverlayCornerRadius}"
+                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                    BorderThickness="1"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
+                <Grid RowSpacing="6">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <TextBlock Grid.Row="0"
+                               Text="总分为负"
+                               Style="{StaticResource BodyStrongTextBlockStyle}"
+                               Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
+
+                    <TextBlock x:Name="EmptyNegative"
+                               Grid.Row="1"
+                               Text="没有负分的学生"
+                               Style="{StaticResource CaptionTextBlockStyle}"
+                               Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+
+                    <ListView x:Name="NegativeList"
+                              Grid.Row="1"
+                              Padding="0"
+                              SelectionMode="None"
+                              IsItemClickEnabled="False"
+                              Background="Transparent"
+                              ItemTemplate="{StaticResource DailyStudentRowTemplate}">
+                        <ListView.ItemContainerStyle>
+                            <Style TargetType="ListViewItem">
+                                <Setter Property="Background" Value="Transparent" />
+                                <Setter Property="Padding" Value="0" />
+                                <Setter Property="Margin" Value="0,0,0,4" />
+                                <Setter Property="MinHeight" Value="0" />
+                                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                            </Style>
+                        </ListView.ItemContainerStyle>
+                    </ListView>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- ==================== 按钮（软件内弹窗里由弹窗自己提供，这里隐藏） ==================== -->
+        <StackPanel x:Name="ActionRow"
+                    Grid.Row="2"
+                    Orientation="Horizontal"
+                    Spacing="8"
+                    HorizontalAlignment="Right">
+            <Button x:Name="CloseButton"
+                    Click="Close_Click">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <SymbolIcon Symbol="Cancel" />
+                    <TextBlock Text="关闭" />
+                </StackPanel>
+            </Button>
+            <Button x:Name="DetailButton"
+                    Style="{StaticResource AccentButtonStyle}"
+                    Click="Detail_Click">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <SymbolIcon Symbol="View" />
+                    <TextBlock Text="查看详情" />
+                </StackPanel>
+            </Button>
+        </StackPanel>
+    </Grid>
+</UserControl>

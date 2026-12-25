@@ -1,0 +1,647 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="HensieyeQuant.Views.SettingsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:views="using:HensieyeQuant.Views"
+    mc:Ignorable="d">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- ==================== 标题 ==================== -->
+        <Border Grid.Row="0"
+                Padding="20,14"
+                BorderBrush="{ThemeResource HyStrokeBrush}"
+                BorderThickness="0,0,0,1">
+            <Grid ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <!-- ★★ 2026-12-04 按用户要求：改成左导航 + 右内容的两栏之后，
+                     左上角那两个返回按钮（「返回主页」/「返回设置」）都不需要了 ——
+                     左栏一直摆在那边，点一下就到。 -->
+                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top" />
+
+                <!-- ★★ 2026-12-04 按用户要求：标题在**整页**水平居中。
+                     原来它只占中间那一列，右边有「切换身份 / 退出登录」按钮占位，
+                     居中其实是"剩余空间的中点"，看着偏左 —— 现在跨满三列居中，
+                     并且 IsHitTestVisible=False，不会挡住右边的按钮。
+                     ★ 这一页不写任何与"数据存在哪"有关的说明。 -->
+                <TextBlock Grid.Column="0"
+                           Grid.ColumnSpan="3"
+                           Text="{x:Bind L('settings.title')}"
+                           HorizontalAlignment="Center"
+                           VerticalAlignment="Center"
+                           IsHitTestVisible="False"
+                           Style="{StaticResource SubtitleTextBlockStyle}" />
+
+                <!-- ★ 学生面板的退出登录：
+                     学生面板侧栏里只有「设置」（没有个人中心），
+                     所以在设置页顶部给一个明确的出口 —— 退出后回到首次登录界面。
+                     老师端不显示它：那边侧栏的「个人中心」里就有退出登录。 -->
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
+                    <!-- ★ 切换身份：回到"学生端 / 老师端"那两张卡片（**不登出**）。
+                         身份选过一次就记住了，下次打开直接进那端；想换就点这里。
+                         ★★ 2026-10 按用户要求：**学生端不显示这个按钮** ——
+                            教室里那台机器进来就该老老实实是"学生操作台"，
+                            不该在上面点一下就把自己切成老师端（见 SettingsPage.xaml.cs
+                            构造函数里按当前面板隐藏那一段）。老师端照旧显示。 -->
+                    <Button x:Name="SwitchPanelButton"
+                            Click="SwitchPanel_Click"
+                            ToolTipService.ToolTip="{x:Bind L('settings.switchPanelHint')}">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <SymbolIcon Symbol="Switch" />
+                            <TextBlock Text="{x:Bind L('settings.switchPanel')}" />
+                        </StackPanel>
+                    </Button>
+
+                    <Button x:Name="SignOutButton"
+                            VerticalAlignment="Top"
+                            Visibility="Collapsed"
+                            Click="SignOut_Click">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <SymbolIcon Symbol="LeaveChat" />
+                            <TextBlock Text="退出登录" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- ==================== 内容区：左导航 + 右内容 ====================
+             ★★ 2026-12-04 按用户要求重排成两栏：
+                · 左栏 = 设置导航（**只有图标 + 标题**，常驻），一项对应右边一块；
+                · 右栏 = 具体界面。首次进入（_lastCategory = -1）默认显示「个人信息」。
+             ★ 点左边哪一项，右边就换哪一块（见 SettingsPage.SelectCategory）。 -->
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" MinWidth="0" />
+            </Grid.ColumnDefinitions>
+
+            <!-- ==================== 左栏：设置导航 ==================== -->
+            <Border Grid.Column="0"
+                    MinWidth="190"
+                    BorderThickness="0,0,1,0"
+                    BorderBrush="{ThemeResource HyStrokeBrush}">
+                <ScrollViewer Padding="12,14"
+                              VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollMode="Disabled">
+                    <!-- ★ 2026-12-04 按用户要求：按钮之间收得更紧（原来是 4） -->
+                    <StackPanel x:Name="SettingsNavList" Spacing="2">
+
+                        <!-- 个人信息（默认项：首次进入就停在这里） -->
+                        <Button x:Name="NavProfile" Tag="-1" Click="Category_Click"
+                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                Padding="10,8" CornerRadius="8"
+                                Background="Transparent" BorderThickness="1" BorderBrush="Transparent">
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <SymbolIcon Symbol="Contact" />
+                                <TextBlock Text="{x:Bind L('settings.nav.profile')}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+
+                        <Button x:Name="NavAppearance" Tag="0" Click="Category_Click"
+                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                Padding="10,8" CornerRadius="8"
+                                Background="Transparent" BorderThickness="1" BorderBrush="Transparent">
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <SymbolIcon Symbol="Setting" />
+                                <TextBlock Text="{x:Bind L('settings.card.appearance')}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+
+                        <Button x:Name="NavData" Tag="1" Click="Category_Click"
+                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                Padding="10,8" CornerRadius="8"
+                                Background="Transparent" BorderThickness="1" BorderBrush="Transparent">
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <SymbolIcon Symbol="Folder" />
+                                <TextBlock Text="{x:Bind L('settings.card.data')}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+
+                        <Button x:Name="NavExport" Tag="2" Click="Category_Click"
+                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                Padding="10,8" CornerRadius="8"
+                                Background="Transparent" BorderThickness="1" BorderBrush="Transparent">
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <SymbolIcon Symbol="Save" />
+                                <TextBlock Text="{x:Bind L('settings.card.export')}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+
+                        <Button x:Name="NavBackground" Tag="3" Click="Category_Click"
+                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                Padding="10,8" CornerRadius="8"
+                                Background="Transparent" BorderThickness="1" BorderBrush="Transparent">
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <SymbolIcon Symbol="Home" />
+                                <TextBlock Text="{x:Bind L('settings.card.background')}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+
+                        <!-- ★ 软件信息在 SettingsSections 里是最后一块（index 6）。
+                             前面依次是：0 外观 / 1 本地数据 / 2 导出面板 / 3 后台运行 /
+                             4 版本与更新 / 5 托盘操作提示 / 6 软件信息，
+                             所以这里不能用 4（那是"版本与更新"）。 -->
+                        <Button x:Name="NavAbout" Tag="6" Click="Category_Click"
+                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                Padding="10,8" CornerRadius="8"
+                                Background="Transparent" BorderThickness="1" BorderBrush="Transparent">
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}" Glyph="&#xE946;" FontSize="14" />
+                                <TextBlock Text="{x:Bind L('about.title')}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+
+                        <!-- 分隔线 + 激活（跳转到激活页，不是一类设置） -->
+                        <Border Height="1" Margin="4,6" Background="{ThemeResource HyDividerBrush}" />
+
+                        <Button x:Name="ActivateCard" Click="Activate_Click" Visibility="Collapsed"
+                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                Padding="10,8" CornerRadius="8"
+                                Background="Transparent" BorderThickness="1" BorderBrush="Transparent">
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                                          Glyph="&#xE192;" FontSize="14" />
+                                <StackPanel Spacing="1">
+                                    <TextBlock Text="{x:Bind L('activate.card')}" VerticalAlignment="Center" />
+                                    <TextBlock x:Name="ActivateCardState"
+                                               Style="{StaticResource HyCaptionStyle}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+
+            <!-- ==================== 右栏：具体界面 ==================== -->
+            <Grid Grid.Column="1">
+                <ScrollViewer x:Name="DetailLayer"
+                              Padding="20"
+                              VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollMode="Disabled">
+                <Grid>
+
+                    <!-- ===== 个人信息（默认显示） =====
+                         ★★ 2026-12-04 按用户要求：
+                            · 去掉外框（无边框、无底色）；
+                            · **头像在上方**，名字与「你好，」在下方、**居中**显示。
+                         ★ 头像走 UserAvatar.ApplyAsync（和底栏圆头像同一个数据源，
+                           有真实头像就显示真实头像，没有就退回名字首字）。 -->
+                    <StackPanel x:Name="ProfileLayer"
+                                Spacing="12"
+                                MaxWidth="760"
+                                Margin="0,24,0,0"
+                                HorizontalAlignment="Stretch">
+                        <PersonPicture x:Name="ProfileAvatar"
+                                       Width="96"
+                                       Height="96"
+                                       HorizontalAlignment="Center" />
+
+                        <TextBlock x:Name="ProfileDisplayName"
+                                   HorizontalAlignment="Center"
+                                   TextAlignment="Center"
+                                   TextWrapping="Wrap"
+                                   Style="{StaticResource SubtitleTextBlockStyle}" />
+
+                        <TextBlock x:Name="ProfileAccount"
+                                   HorizontalAlignment="Center"
+                                   TextAlignment="Center"
+                                   Style="{StaticResource HyCaptionStyle}" />
+
+                        <TextBlock x:Name="ProfileRoleHint"
+                                   HorizontalAlignment="Center"
+                                   TextAlignment="Center"
+                                   Style="{StaticResource HyCaptionStyle}" />
+                    </StackPanel>
+
+            <StackPanel x:Name="SettingsSections" Spacing="16" MaxWidth="760" HorizontalAlignment="Center" Visibility="Collapsed">
+
+
+                <!-- ===== 外观 =====
+                     ★★ 2026-10-15：未激活时这一块是**锁着**的（按用户要求，
+                        见 SettingsPage.ApplyActivationLock）。
+                     ★ 锁法：内容原样摆着，上面**盖一层**（AppearanceLockOverlay）——
+                        它写明了"要激活"、并给一个「去激活」按钮；因为盖着的那层有不透明
+                        背景，底下的单选按钮、开关、下拉**一点都点不到**（点击被它接住了）。
+                     ★ 为什么不用"整块 IsEnabled=false"：
+                        WinUI 里 IsEnabled 只长在 Control 上，Border 根本没有这个属性；
+                        而真把里面十几个控件逐个关掉，将来往这一块里再加一项就会漏掉一个。
+                        盖一层既与内容无关、又天然把"以后新加的项"一起锁上。 -->
+                <Border x:Name="AppearanceSection"
+                        Padding="18"
+                        CornerRadius="0">
+                  <Grid>
+                    <StackPanel Spacing="14">
+                        <StackPanel Spacing="2">
+                            <TextBlock Text="{x:Bind L('settings.appearance.title')}" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                            <TextBlock Text="{x:Bind L('settings.appearance.desc')}"
+                                       Style="{StaticResource HyCaptionStyle}"
+                                       TextWrapping="Wrap" />
+                        </StackPanel>
+
+                        <StackPanel Spacing="6">
+                            <RadioButton x:Name="ThemeSystemRadio"
+                                         Content="{x:Bind L('settings.theme.system')}"
+                                         GroupName="ThemeChoice"
+                                         Checked="Theme_Changed" />
+                            <RadioButton x:Name="ThemeLightRadio"
+                                         Content="{x:Bind L('settings.theme.light')}"
+                                         GroupName="ThemeChoice"
+                                         Checked="Theme_Changed" />
+                            <RadioButton x:Name="ThemeDarkRadio"
+                                         Content="{x:Bind L('settings.theme.dark')}"
+                                         GroupName="ThemeChoice"
+                                         Checked="Theme_Changed" />
+                        </StackPanel>
+
+                        <!-- 表格里行与行之间的那条分割线：彩色渐变 ↔ 普通细线 -->
+                        <ToggleSwitch x:Name="RainbowLinesSwitch"
+                                      Header="{x:Bind L('settings.rainbow.title')}"
+                                      OnContent="{x:Bind L('settings.rainbow.on')}"
+                                      OffContent="{x:Bind L('settings.rainbow.off')}"
+                                      Toggled="RainbowLines_Toggled" />
+
+                        <TextBlock Text="{x:Bind L('settings.rainbow.desc')}"
+                                   Style="{StaticResource HyCaptionStyle}"
+                                   TextWrapping="Wrap" />
+
+                        <!-- ===== 主题色 / 强调色：几种预设，选一个 ===== -->
+                        <StackPanel Spacing="6">
+                            <TextBlock Text="{x:Bind L('settings.accent.title')}" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                <RadioButton x:Name="AccentBlue" GroupName="AccentChoice" Tag="blue" Content="{x:Bind L('settings.accent.blue')}" Checked="Accent_Changed" />
+                                <RadioButton x:Name="AccentGreen" GroupName="AccentChoice" Tag="green" Content="{x:Bind L('settings.accent.green')}" Checked="Accent_Changed" />
+                                <RadioButton x:Name="AccentPurple" GroupName="AccentChoice" Tag="purple" Content="{x:Bind L('settings.accent.purple')}" Checked="Accent_Changed" />
+                                <RadioButton x:Name="AccentOrange" GroupName="AccentChoice" Tag="orange" Content="{x:Bind L('settings.accent.orange')}" Checked="Accent_Changed" />
+                                <RadioButton x:Name="AccentRed" GroupName="AccentChoice" Tag="red" Content="{x:Bind L('settings.accent.red')}" Checked="Accent_Changed" />
+                                <RadioButton x:Name="AccentTeal" GroupName="AccentChoice" Tag="teal" Content="{x:Bind L('settings.accent.teal')}" Checked="Accent_Changed" />
+                            </StackPanel>
+                            <TextBlock Text="{x:Bind L('settings.accent.desc')}"
+                                       Style="{StaticResource HyCaptionStyle}" TextWrapping="Wrap" />
+                        </StackPanel>
+
+                        <!-- ===== 界面字号：小 / 标准 / 大 / 超大 ===== -->
+                        <StackPanel Spacing="6">
+                            <TextBlock Text="{x:Bind L('settings.font.title')}" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                <RadioButton x:Name="FontSmall" GroupName="FontScaleChoice" Tag="small" Content="{x:Bind L('settings.font.small')}" Checked="FontScale_Changed" />
+                                <RadioButton x:Name="FontStandard" GroupName="FontScaleChoice" Tag="standard" Content="{x:Bind L('settings.font.standard')}" Checked="FontScale_Changed" />
+                                <RadioButton x:Name="FontLarge" GroupName="FontScaleChoice" Tag="large" Content="{x:Bind L('settings.font.large')}" Checked="FontScale_Changed" />
+                                <RadioButton x:Name="FontHuge" GroupName="FontScaleChoice" Tag="huge" Content="{x:Bind L('settings.font.huge')}" Checked="FontScale_Changed" />
+                            </StackPanel>
+                            <TextBlock Text="{x:Bind L('settings.font.desc')}"
+                                       Style="{StaticResource HyCaptionStyle}" TextWrapping="Wrap" />
+                        </StackPanel>
+
+                        <!-- ===== 语言 / 地区 =====
+                             ★ 下拉里那四项用**各自语言自己的写法**（语言名不跟着当前语言翻译），
+                               这是常规做法：找不到自己认识的语言时，还能认出母语那一项。 -->
+                        <ComboBox x:Name="LanguageBox"
+                                  Header="{x:Bind L('settings.language')}"
+                                  MinWidth="240"
+                                  SelectionChanged="Language_Changed">
+                            <ComboBoxItem Content="{x:Bind L('lang.zh-CN')}" Tag="zh-CN" />
+                            <ComboBoxItem Content="{x:Bind L('lang.en-US')}" Tag="en-US" />
+                            <ComboBoxItem Content="{x:Bind L('lang.ja-JP')}" Tag="ja-JP" />
+                            <ComboBoxItem Content="{x:Bind L('lang.ko-KR')}" Tag="ko-KR" />
+                        </ComboBox>
+
+                    </StackPanel>
+
+                    <!-- ★ 未激活时盖在这一块上面（见上面那段说明）。
+                         ★ Opacity=0.88：底下的设置项**隐约看得见**——用户知道
+                           "这里本来有一堆设置"，而不是一片空白；同时那层自己不透明，
+                           所以点击一律被它接住，底下的控件一个都点不到。 -->
+                    <Grid x:Name="AppearanceLockOverlay"
+                          Visibility="Collapsed"
+                          Opacity="0.88"
+                          CornerRadius="8"
+                          Background="{ThemeResource SolidBackgroundFillColorBaseBrush}">
+                        <StackPanel Spacing="10"
+                                    MaxWidth="420"
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center">
+                            <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                                      Glyph="&#xE72E;"
+                                      FontSize="20"
+                                      HorizontalAlignment="Left" />
+                            <TextBlock Text="{x:Bind L('settings.appearance.locked')}"
+                                       Style="{StaticResource BodyStrongTextBlockStyle}"
+                                       TextWrapping="Wrap" />
+                            <TextBlock Text="{x:Bind L('activate.lock.all')}"
+                                       Style="{StaticResource HyCaptionStyle}"
+                                       TextWrapping="Wrap" />
+                            <Button Content="{x:Bind L('activate.lock.go')}"
+                                    Click="GoActivate_Click"
+                                    HorizontalAlignment="Center" />
+                        </StackPanel>
+                    </Grid>
+                  </Grid>
+                </Border>
+
+                <!-- ===== 本地数据 ===== -->
+                <Border Padding="18"
+                        CornerRadius="0">
+                    <StackPanel Spacing="14">
+                        <StackPanel Spacing="2">
+                            <TextBlock Text="{x:Bind L('settings.card.data')}" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                            <TextBlock Text="{x:Bind L('settings.data.desc')}"
+                                       Style="{StaticResource HyCaptionStyle}"
+                                       TextWrapping="Wrap" />
+                        </StackPanel>
+
+                        <Grid ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="DataFolderBox"
+                                     Grid.Column="0"
+                                     Header="{x:Bind L('settings.data.folder')}"
+                                     IsReadOnly="True" />
+                            <Button x:Name="OpenDataFolderButton"
+                                    Grid.Column="1"
+                                    VerticalAlignment="Bottom"
+                                    Click="OpenDataFolder_Click">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <SymbolIcon Symbol="Folder" />
+                                    <TextBlock Text="{x:Bind L('settings.data.open')}" />
+                                </StackPanel>
+                            </Button>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <!-- ===== 表格自动导出 =====
+                     ★★ 2026-10 按用户要求：这一块抽成了**共用面板**
+                        （Views/ExportSettingsPanel）—— 托盘菜单点「定时自动导出」时、
+                        在托盘面板左侧弹出的那扇小窗（Views/TrayExportWindow）装的
+                        就是**同一个控件**：两处界面与操作完全一致，而且实时同步
+                        （同步靠 AppSettings.Saved，见 ExportSettingsPanel 的说明）。 -->
+                <views:ExportSettingsPanel />
+
+                <!-- ===== 后台运行 ===== -->
+                <Border Padding="18"
+                        CornerRadius="0">
+                    <StackPanel Spacing="14">
+                        <StackPanel Spacing="2">
+                            <TextBlock Text="{x:Bind L('settings.tray.title')}" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                            <TextBlock Text="{x:Bind L('settings.tray.desc')}"
+                                       Style="{StaticResource HyCaptionStyle}"
+                                       TextWrapping="Wrap" />
+                        </StackPanel>
+
+                        <CheckBox x:Name="CloseToTrayCheck"
+                                  Content="{x:Bind L('settings.tray.closeToTray')}"
+                                  Checked="TrayOption_Changed"
+                                  Unchecked="TrayOption_Changed" />
+
+                        <CheckBox x:Name="MinimizeToTrayCheck"
+                                  Content="{x:Bind L('settings.tray.minimizeToTray')}"
+                                  Checked="TrayOption_Changed"
+                                  Unchecked="TrayOption_Changed" />
+
+                        <CheckBox x:Name="AutoStartCheck"
+                                  Content="{x:Bind L('settings.tray.autoStart')}"
+                                  Checked="AutoStart_Changed"
+                                  Unchecked="AutoStart_Changed" />
+
+                        <!-- 下面两项只在"随 Windows 启动"开着时才有意义（没开自启就灰掉）：
+                             它们不各自去写注册表，改的是注册表里那条启动命令的写法 ——
+                             路径后面多两个参数，一个是静默启动，一个是延迟秒数。 -->
+                        <CheckBox x:Name="StartBackgroundCheck"
+                                  Content="{x:Bind L('settings.tray.startBackground')}"
+                                  Checked="StartupOption_Changed"
+                                  Unchecked="StartupOption_Changed" />
+
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <TextBlock Text="{x:Bind L('settings.tray.startupDelay')}" VerticalAlignment="Center" />
+                            <NumberBox x:Name="StartupDelayBox"
+                                       Width="140"
+                                       Minimum="0"
+                                       Maximum="600"
+                                       SmallChange="5"
+                                       SpinButtonPlacementMode="Inline"
+                                       ValueChanged="StartupDelay_Changed" />
+                            <TextBlock Text="{x:Bind L('settings.tray.delayUnit')}"
+                                       VerticalAlignment="Center"
+                                       Style="{StaticResource HyValueStyle}" />
+                        </StackPanel>
+
+                        <TextBlock x:Name="AutoStartHint"
+                                   Style="{StaticResource HyCaptionStyle}"
+                                   TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+
+                <!-- ===== 版本与更新 ===== -->
+                <Border Padding="18"
+                        CornerRadius="0">
+                    <StackPanel Spacing="12">
+                        <StackPanel Spacing="2">
+                            <TextBlock Text="{x:Bind L('settings.update.title')}" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                            <TextBlock x:Name="VersionText"
+                                       Style="{StaticResource HyCaptionStyle}"
+                                       TextWrapping="Wrap" />
+                        </StackPanel>
+
+                        <Button x:Name="CheckUpdateButton"
+                                Click="CheckUpdate_Click"
+                                HorizontalAlignment="Center">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <SymbolIcon Symbol="Sync" />
+                                <TextBlock Text="{x:Bind L('tray.checkUpdate')}" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </Border>
+
+                <!-- ===== 托盘操作提示 ===== -->
+                <Border Padding="18"
+                        CornerRadius="0">
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="{x:Bind L('settings.trayHelp.title')}" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                        <TextBlock Text="{x:Bind L('settings.trayHelp.click')}"
+                                   Style="{StaticResource HyValueStyle}" TextWrapping="Wrap" />
+                        <TextBlock Text="{x:Bind L('settings.trayHelp.doubleClick')}"
+                                   Style="{StaticResource HyValueStyle}" TextWrapping="Wrap" />
+                        <TextBlock Text="{x:Bind L('settings.trayHelp.rightClick')}"
+                                   Style="{StaticResource HyValueStyle}" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+
+                <!-- ===== 软件信息（2026-12-04 按用户要求：从右列拆出来，做成同一套设置卡片） =====
+                     ★ 内容与原来右列一模一样（版本 / 权利说明 / 图标署名），
+                       只是外面换成和其它设置块同款的 Border（Padding 18、圆角 8、细描边）。
+                     ★ 图标与署名链接的填充仍在 SettingsPage.xaml.cs 的 LoadAboutPanel()：
+                       图标按绝对路径读 assets\*.ico（与托盘菜单同一支读法），
+                       链接点击 → 系统浏览器打开（Credit_Click）。
+                     ★ "Xxx icons created by ... - Flaticon" 那几行是**授权要求的原文**，
+                       一律不翻译（保持英文），只有上面的中文说明才跟着语言走。 -->
+                <Border x:Name="AboutSection"
+                        Padding="18"
+                        CornerRadius="0">
+                <StackPanel Spacing="14">
+
+                    <StackPanel Spacing="3">
+                        <TextBlock Text="{x:Bind L('about.title')}" Style="{StaticResource SubtitleTextBlockStyle}" />
+                        <TextBlock Text="{x:Bind L('about.product')}"
+                                   Style="{StaticResource BodyStrongTextBlockStyle}" />
+                        <!-- 权利 / 团队：从学生首页底部迁到此处 -->
+                        <TextBlock x:Name="AboutLegalRights"
+                                   Style="{StaticResource HyCaptionStyle}"
+                                   TextWrapping="Wrap" />
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <TextBlock x:Name="AboutLegalNote"
+                                       Style="{StaticResource HyCaptionStyle}"
+                                       VerticalAlignment="Center"
+                                       TextWrapping="Wrap" />
+                            <HyperlinkButton x:Name="PendingUpdateLink"
+                                             Padding="0"
+                                             Visibility="Collapsed"
+                                             VerticalAlignment="Center"
+                                             Click="PendingUpdate_Click" />
+                        </StackPanel>
+                    </StackPanel>
+
+                    <Border Height="1" Background="{ThemeResource HyDividerBrush}" />
+
+                    <StackPanel Spacing="2">
+                        <TextBlock Text="{x:Bind L('about.icons')}" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                        <TextBlock Text="{x:Bind L('about.iconsDesc')}"
+                                   Style="{StaticResource HyCaptionStyle}"
+                                   TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <!-- ===== ① 文件图标（用于「导出位置」）===== -->
+                    <Grid ColumnSpacing="10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Image x:Name="CreditIconFolder" Width="22" Height="22" VerticalAlignment="Top" />
+                        <StackPanel Grid.Column="1" Spacing="2">
+                            <TextBlock Text="{x:Bind L('about.icon.folder')}"
+                                       Style="{StaticResource HyValueStyle}" TextWrapping="Wrap" />
+                            <HyperlinkButton Padding="0,2" Click="Credit_Click"
+                                             Tag="https://www.flaticon.com/free-icons/folder">
+                                <TextBlock Text="Folder icons created by Magnific - Flaticon"
+                                           FontSize="12" TextWrapping="Wrap" />
+                            </HyperlinkButton>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- ===== ② 闹钟图标（用于「定时自动导出」）===== -->
+                    <Grid ColumnSpacing="10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Image x:Name="CreditIconClock" Width="22" Height="22" VerticalAlignment="Top" />
+                        <StackPanel Grid.Column="1" Spacing="2">
+                            <TextBlock Text="{x:Bind L('about.icon.clock')}"
+                                       Style="{StaticResource HyValueStyle}" TextWrapping="Wrap" />
+                            <HyperlinkButton Padding="0,2" Click="Credit_Click"
+                                             Tag="https://www.flaticon.com/free-icons/clock">
+                                <TextBlock Text="Clock icons created by Magnific - Flaticon"
+                                           FontSize="12" TextWrapping="Wrap" />
+                            </HyperlinkButton>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- ===== ③ 电脑图标（用于「显示主界面」）===== -->
+                    <Grid ColumnSpacing="10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Image x:Name="CreditIconPc" Width="22" Height="22" VerticalAlignment="Top" />
+                        <StackPanel Grid.Column="1" Spacing="2">
+                            <TextBlock Text="{x:Bind L('about.icon.pc')}"
+                                       Style="{StaticResource HyValueStyle}" TextWrapping="Wrap" />
+                            <HyperlinkButton Padding="0,2" Click="Credit_Click"
+                                             Tag="https://www.flaticon.com/free-icons/tower-pc">
+                                <TextBlock Text="Tower pc icons created by PIXARTIST - Flaticon"
+                                           FontSize="12" TextWrapping="Wrap" />
+                            </HyperlinkButton>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- ===== ④ 导出图标（用于「立即导出」）===== -->
+                    <Grid ColumnSpacing="10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Image x:Name="CreditIconExport" Width="22" Height="22" VerticalAlignment="Top" />
+                        <StackPanel Grid.Column="1" Spacing="2">
+                            <TextBlock Text="{x:Bind L('about.icon.export')}"
+                                       Style="{StaticResource HyValueStyle}" TextWrapping="Wrap" />
+                            <HyperlinkButton Padding="0,2" Click="Credit_Click"
+                                             Tag="https://www.flaticon.com/free-icons/pen">
+                                <TextBlock Text="Pen icons created by monkik - Flaticon"
+                                           FontSize="12" TextWrapping="Wrap" />
+                            </HyperlinkButton>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- ===== ⑤ 退出图标（用于「退出程序」）===== -->
+                    <Grid ColumnSpacing="10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Image x:Name="CreditIconExit" Width="22" Height="22" VerticalAlignment="Top" />
+                        <StackPanel Grid.Column="1" Spacing="2">
+                            <TextBlock Text="{x:Bind L('about.icon.exit')}"
+                                       Style="{StaticResource HyValueStyle}" TextWrapping="Wrap" />
+                            <HyperlinkButton Padding="0,2" Click="Credit_Click"
+                                             Tag="https://www.flaticon.com/free-icons/logout">
+                                <TextBlock Text="Logout icons created by Magnific - Flaticon"
+                                           FontSize="12" TextWrapping="Wrap" />
+                            </HyperlinkButton>
+                        </StackPanel>
+                    </Grid>
+
+                    <Border Height="1" Background="{ThemeResource HyDividerBrush}" />
+
+                    <TextBlock Text="{x:Bind L('about.iconsFooter')}"
+                               Style="{StaticResource HyCaptionStyle}"
+                               TextWrapping="Wrap" />
+                </StackPanel>
+                </Border>
+
+            </StackPanel>
+                </Grid>
+                </ScrollViewer>
+
+                <!-- ★★ 2026-12-04 按用户要求：密钥 / 激活的详细界面也显示在**右栏**里，
+                     不再整页跳走（左栏点「激活」时导航到这里，见 SettingsPage.Activate_Click）。 -->
+                <Frame x:Name="EmbedFrame" Visibility="Collapsed" />
+            </Grid>
+
+        </Grid>
+
+        <!-- 提示条（原来那条底部分类切换条已由左栏导航取代，这里只留 InfoBar） -->
+        <InfoBar x:Name="PageInfo"
+                 Grid.Row="2"
+                 Margin="20,0,20,14"
+                 IsOpen="False"
+                 IsClosable="True"
+                 Severity="Informational" />
+
+    </Grid>
+</Page>

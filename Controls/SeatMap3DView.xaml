@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="HensieyeQuant.Controls.SeatMap3DView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Background="#FF1C1C1E"
+    SizeChanged="Root_SizeChanged">
+    <Grid>
+        <Image x:Name="SceneImage"
+               Stretch="Fill"
+               HorizontalAlignment="Stretch"
+               VerticalAlignment="Stretch" />
+        <Canvas x:Name="LabelCanvas"
+                IsHitTestVisible="False" />
+    </Grid>
+</UserControl>

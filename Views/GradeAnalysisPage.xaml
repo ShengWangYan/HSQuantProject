@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="HensieyeQuant.Views.GradeAnalysisPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <Grid Padding="16" RowSpacing="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <StackPanel Spacing="2">
+                <TextBlock Text="{x:Bind L('grade.title')}"
+                           Style="{StaticResource TitleTextBlockStyle}" />
+                <TextBlock x:Name="StatusText"
+                           Style="{StaticResource CaptionTextBlockStyle}"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                           TextWrapping="Wrap" />
+            </StackPanel>
+
+            <Button Grid.Column="1"
+                    Content="{x:Bind L('grade.import')}"
+                    Style="{StaticResource AccentButtonStyle}"
+                    VerticalAlignment="Center"
+                    Click="Import_Click" />
+        </Grid>
+
+        <ScrollViewer Grid.Row="1"
+                      VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollMode="Disabled">
+            <StackPanel x:Name="ResultHost" Spacing="14">
+                <TextBlock x:Name="EmptyText"
+                           Text="{x:Bind L('grade.empty')}"
+                           Style="{StaticResource BodyTextBlockStyle}"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+
+                <Grid x:Name="SummaryGrid" Visibility="Collapsed" ColumnSpacing="10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Border x:Name="CardStudents" Style="{StaticResource HyCardStyle}" Padding="14" />
+                    <Border x:Name="CardSubjects" Grid.Column="1" Style="{StaticResource HyCardStyle}" Padding="14" />
+                    <Border x:Name="CardPass" Grid.Column="2" Style="{StaticResource HyCardStyle}" Padding="14" />
+                    <Border x:Name="CardFocus" Grid.Column="3" Style="{StaticResource HyCardStyle}" Padding="14" />
+                </Grid>
+
+                <StackPanel x:Name="AdvicePanel" Visibility="Collapsed" Spacing="8">
+                    <TextBlock Text="{x:Bind L('grade.advice')}"
+                               Style="{StaticResource BodyStrongTextBlockStyle}" />
+                    <StackPanel x:Name="AdviceHost" Spacing="0" />
+                </StackPanel>
+
+                <StackPanel x:Name="SubjectPanel" Visibility="Collapsed" Spacing="8">
+                    <TextBlock Text="{x:Bind L('grade.subjects')}"
+                               Style="{StaticResource BodyStrongTextBlockStyle}" />
+                    <StackPanel x:Name="SubjectHost" Spacing="0" />
+                </StackPanel>
+
+                <StackPanel x:Name="WatchPanel" Visibility="Collapsed" Spacing="8">
+                    <TextBlock Text="{x:Bind L('grade.watch')}"
+                               Style="{StaticResource BodyStrongTextBlockStyle}" />
+                    <TextBlock x:Name="WatchText"
+                               Style="{StaticResource BodyTextBlockStyle}"
+                               TextWrapping="Wrap" />
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</Page>

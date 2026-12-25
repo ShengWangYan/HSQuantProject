@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  服务器公告卡片（**在软件窗口里弹**，盖在当前界面之上）。
+
+  ★ 为什么不另开一个飘在桌面上的窗口：
+    用户在教室里正看着这个软件，通知就该出现在他正看着的地方；
+    另开窗口还会在别人借用电脑、投屏、全屏课件等场景下显得突兀。
+  ★ 这是一个**通用容器**：卡片本身长什么样是固定的（标题行 / 正文 / 按钮行），
+    里面装什么由服务器下发的 JSON 决定（见 Services/NoticeService.cs 的 blocks）。
+    所以以后"发一条新通知"不用改软件、不用发新版，改服务器上的 notice.json 就行。
+  ★ 正文的几种内容（文字 / 列表 / 图片 / 分隔线）与按钮都由代码渲染 ——
+    见 NoticePanel.xaml.cs。
+  ★ 它的显隐由 MainWindow 管（NoticeLayer 那一层），这里只负责"画什么"。
+-->
+<UserControl
+    x:Class="HensieyeQuant.Views.NoticePanel"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <Border x:Name="Card"
+            Width="460"
+            MaxHeight="460"
+            CornerRadius="8"
+            BorderThickness="1"
+            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+            Background="{ThemeResource SolidBackgroundFillColorSecondaryBrush}">
+
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <!-- 标题行：等级图标 + 标题 + 关闭 -->
+            <Grid Grid.Row="0" Padding="20,16,12,0" ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <FontIcon x:Name="LevelIcon"
+                          Grid.Column="0"
+                          FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                          Glyph="&#xE946;"
+                          FontSize="14"
+                          VerticalAlignment="Center" />
+
+                <TextBlock x:Name="TitleText"
+                           Grid.Column="1"
+                           Style="{StaticResource BodyStrongTextBlockStyle}"
+                           TextTrimming="CharacterEllipsis"
+                           VerticalAlignment="Center" />
+
+                <Button Grid.Column="2"
+                        Click="Close_Click"
+                        Padding="0"
+                        Width="24" Height="24"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        CornerRadius="4"
+                        ToolTipService.ToolTip="{x:Bind L('notice.close')}">
+                    <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                              Glyph="&#xE711;" FontSize="11" />
+                </Button>
+            </Grid>
+
+            <!-- 正文：内容由代码按 blocks 渲染 -->
+            <ScrollViewer Grid.Row="1"
+                          Margin="20,10,20,0"
+                          VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollMode="Disabled">
+                <StackPanel x:Name="BodyHost" Spacing="10" />
+            </ScrollViewer>
+
+            <!-- 按钮行：由代码按 blocks 里的 buttons 生成 -->
+            <StackPanel x:Name="ActionHost"
+                        Grid.Row="2"
+                        Margin="20,16,20,20"
+                        Orientation="Horizontal"
+                        Spacing="8"
+                        HorizontalAlignment="Right" />
+        </Grid>
+    </Border>
+</UserControl>

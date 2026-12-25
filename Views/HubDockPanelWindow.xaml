@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  悬浮栏的「展开面板」——**一扇独立窗口**（2026-10 按用户要求）。
+  ============================================================
+  ★★ 为什么单独一扇（以前是把窄栏那扇窗撑大）：
+     用户要的是"面板**浮在**按钮上方、两个窗口彼此独立"：
+       · 窄栏那扇窗（HubDockWindow）**永远只有收起时那么大** —— 按钮不挪位、也不跟着变宽；
+       · 本窗口按内容算尺寸，位置钉在那扇栏的**上沿之上**（见 HubDockPanelWindow.ApplyLayout）。
+  ★ 与另几扇自绘窗同一套规矩：
+     · 无边框、无标题栏（就是一块面板）；
+     · 不进任务栏 / Alt+Tab（IsShownInSwitchers = false）；
+     · 永远置顶（IsAlwaysOnTop）；
+     · **显示但不抢焦点**（WindowChrome.ShowWithoutFocus）—— 抢焦点会把系统托盘面板弹出来；
+     · 去掉系统画的那圈 1px 描边（浅色主题下是一条白边）。
+  ★ 三个 kind 共用这一扇（消息 / 记分 / 班级数据），内容由 HubDockWindow 填进来。
+-->
+<Window
+    x:Class="HensieyeQuant.Views.HubDockPanelWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!-- 底色刻意用「卡片色」：它浮在窄栏那张卡片之上，两块要有区别才看得出是两层 -->
+    <Grid x:Name="Shell"
+          CornerRadius="8"
+          Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+          BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+          BorderThickness="1">
+
+        <!-- 内容宿主：内边距与"算窗口尺寸"用的是同一组数（见 HubDockWindow.BodyChrome*） -->
+        <Grid x:Name="Host" Padding="10,8,10,8" />
+    </Grid>
+</Window>

@@ -1,0 +1,159 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  「表格自动导出」设置面板（共用面板）。
+
+  ★★ 2026-10 按用户要求：它被**三个地方共用**，界面与操作完全一致 ——
+     · 软件里的「设置」页（SettingsPage）—— 整块（All）；
+     · 系统托盘菜单点「定时自动导出」→ 紧贴菜单左侧展开的那块面板 —— 只要"定时"那部分；
+     · 系统托盘菜单点「导出位置」  → 紧贴菜单左侧展开的那块面板 —— 只要"导出位置"那部分。
+     「一样的操作，使用同一套面板，只是打开方式不同」—— 所以它是 UserControl，
+     各处只放一个 <views:ExportSettingsPanel />，靠 Configure(分区) 决定露出哪几段。
+
+  ★ 分区怎么切（三段，见下面 TimingGroup / PlaceGroup / FinishGroup）：
+     · 定时：开关 + 每隔 N 分钟；
+     · 位置：导出文件夹 + 保留份数；
+     · 收尾：退出程序时再导出 + 立即导出 + 状态。
+     「全部」= 三段都露（顺序与设置页原来的完全一致）；
+     「定时」= 定时 + 收尾；「位置」= 只露位置那一段。
+
+  ★★ 实时同步：两边改的都是**同一份**设置（AppState.Current.Settings），
+     并且都订阅了 Settings.Saved（见 ExportSettingsPanel.xaml.cs 的 OnSettingsSaved）——
+     所以在左展开面板里改了，软件设置页上（如果正开着）也会立刻跟着变，反过来同理。
+
+  ★ 全部原生控件与系统资源（ToggleSwitch / NumberBox / TextBox / Button / CheckBox /
+    InfoBar / SymbolIcon / TextBlock / Border），没有自绘、没有写死颜色。
+-->
+<UserControl
+    x:Class="HensieyeQuant.Views.ExportSettingsPanel"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d">
+
+    <!-- 那一圈描边（HyDividerBrush）就是"卡片"本身：与设置页里别的卡片同一套做法。 -->
+    <Border Padding="18"
+            CornerRadius="8"
+            BorderThickness="1"
+            BorderBrush="{ThemeResource HyDividerBrush}">
+        <StackPanel Spacing="14">
+            <StackPanel Spacing="2">
+                <!-- ★ 标题与说明按分区改（见 Configure）：所以不写 x:Bind，由代码填。 -->
+                <TextBlock x:Name="SectionTitle" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
+                <TextBlock x:Name="SectionDesc"
+                           Style="{StaticResource HyCaptionStyle}"
+                           TextWrapping="Wrap" />
+            </StackPanel>
+
+            <!-- ==================== 定时那一段 ==================== -->
+            <StackPanel x:Name="TimingGroup" Spacing="14">
+                <ToggleSwitch x:Name="AutoExportSwitch"
+                              Header="{x:Bind L('settings.export.toggle')}"
+                              OnContent="{x:Bind L('common.on')}"
+                              OffContent="{x:Bind L('common.off')}"
+                              Toggled="AutoExport_Toggled" />
+
+                <!-- ★ "每隔 [数字] 分钟"这种句子被 NumberBox 夹在中间，无法整句翻译，
+                     所以拆成前后两段词条。日/韩语词序与中文接近，英文看起来会是
+                     "Every [24] minutes (1 – 1440)" —— 数字在中间，语序仍然通顺。 -->
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <TextBlock Text="{x:Bind L('settings.export.every')}" VerticalAlignment="Center" />
+                    <NumberBox x:Name="IntervalBox"
+                               Width="140"
+                               Minimum="1"
+                               Maximum="1440"
+                               SmallChange="5"
+                               SpinButtonPlacementMode="Inline"
+                               ValueChanged="Interval_Changed" />
+                    <TextBlock Text="{x:Bind L('settings.export.everyUnit')}"
+                               VerticalAlignment="Center"
+                               Style="{StaticResource HyValueStyle}" />
+                </StackPanel>
+            </StackPanel>
+
+            <!-- ==================== 导出位置那一段 ==================== -->
+            <StackPanel x:Name="PlaceGroup" Spacing="14">
+                <!-- ★ 导出位置不再是"用户可设置项"了：它**固定**是软件自己的
+                     %USERPROFILE%\HSQsheets（见 Services/ExportFolder）。
+                     这里只把这个位置显示出来，另外给"打开"和"固定到侧边栏"两个动作 ——
+                     固定本该在首次创建时自动完成，这两个按钮是给"当时失败了"
+                     或者"用户后来手动取消了固定"准备的。 -->
+                <Grid ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBox x:Name="FolderBox"
+                             Grid.Column="0"
+                             Header="{x:Bind L('settings.export.folder')}"
+                             IsReadOnly="True" />
+                    <Button x:Name="OpenExportFolderButton"
+                            Grid.Column="1"
+                            VerticalAlignment="Bottom"
+                            Click="OpenExportFolder_Click">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <SymbolIcon Symbol="Folder" />
+                            <TextBlock Text="{x:Bind L('settings.export.open')}" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="PinExportFolderButton"
+                            Grid.Column="2"
+                            VerticalAlignment="Bottom"
+                            Click="PinExportFolder_Click">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <SymbolIcon Symbol="Pin" />
+                            <TextBlock Text="{x:Bind L('settings.export.pin')}" />
+                        </StackPanel>
+                    </Button>
+                </Grid>
+
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <TextBlock Text="{x:Bind L('settings.export.keepBefore')}" VerticalAlignment="Center" />
+                    <NumberBox x:Name="KeepBox"
+                               Width="140"
+                               Minimum="0"
+                               Maximum="500"
+                               SpinButtonPlacementMode="Inline"
+                               ValueChanged="Keep_Changed" />
+                    <TextBlock Text="{x:Bind L('settings.export.keepAfter')}"
+                               VerticalAlignment="Center"
+                               Style="{StaticResource HyValueStyle}"
+                               TextWrapping="Wrap" />
+                </StackPanel>
+            </StackPanel>
+
+            <!-- ==================== 收尾那一段（退出时导出 / 立即导出 / 上次导出） ==================== -->
+            <StackPanel x:Name="FinishGroup" Spacing="14">
+                <CheckBox x:Name="ExportOnExitCheck"
+                          Content="{x:Bind L('settings.export.onExit')}"
+                          Checked="ExportOnExit_Changed"
+                          Unchecked="ExportOnExit_Changed" />
+
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                    <Button x:Name="ExportNowButton"
+                            Click="ExportNow_Click">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <SymbolIcon Symbol="Save" />
+                            <TextBlock Text="{x:Bind L('settings.export.now')}" />
+                        </StackPanel>
+                    </Button>
+                    <TextBlock x:Name="ExportStatusText"
+                               VerticalAlignment="Center"
+                               TextWrapping="Wrap"
+                               MaxWidth="480"
+                               Style="{StaticResource HyCaptionStyle}" />
+                </StackPanel>
+            </StackPanel>
+
+            <!-- ★ 这一块自己的结果提示（2026-10 抽成共用面板时加的）：
+                 原来这些提示显示在**设置页顶部**那条 InfoBar 上；抽出来之后每个使用处
+                 各带一条，提示就出现在"刚点的那个按钮"旁边 —— 托盘左侧那块面板尤其需要
+                 （那扇窗里没有别的地方能显示文字）。 -->
+            <InfoBar x:Name="ResultInfo"
+                     IsOpen="False"
+                     IsClosable="True"
+                     Severity="Informational" />
+        </StackPanel>
+    </Border>
+</UserControl>

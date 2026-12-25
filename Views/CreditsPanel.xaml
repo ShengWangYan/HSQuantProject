@@ -1,0 +1,281 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  「开发人员 | 主要贡献者」这一层（铺满整个窗口）。
+
+  ★ 入口：登录页**左下角**那个「开发人员 | 主要贡献者」（见 LoginView.xaml 的 CreditsButton）。
+    点了之后整个窗口变黑，只跑字幕（+ 片尾曲 suger.mp3）。
+
+  ★★ 2026-11-26 按用户要求改成「一屏放完」：
+     · 以前是**一组一组**出字幕（每组 5 秒、一次只有一组在屏幕上）；
+     · 现在**所有文字同时显示**，不需要等、不需要滑动，一眼看完；
+     · 版式是**固定**的：外层一个 <c>Viewbox</c>（StretchDirection=DownOnly）——
+       窗口够大就按 1:1 显示，窗口小了整体等比缩小，
+       **永远不会溢出、不会出现滚动条**，四列名单也不会被挤乱。
+
+  ★ 版式（从左到右、从上到下）：
+      片头（HENSIEYE + 副标题）
+      四列名单：主要开发者 / 相关贡献者 / Classmates / 技术支持
+      一行致谢
+      细分隔线
+      「关于这个软件」（版本 / 版权 / 反馈 / 网址，内容由代码填，见 FillInfo）
+      片尾一行
+      右侧：片尾图（服务器 public/assets/p/1.jpg，下到了才显示，不遮挡任何文字）
+
+  ★ 为什么这一页**写死黑白**（全工程唯一一处）：它就是要「像电影院那样」——
+    黑底白字、不跟随系统深浅色主题。右上角那两个按钮仍用系统原生样式。
+
+  ★ 退出这一层的三条路：右上角「关闭」、Esc、以及登录层被卸下树时（见 Unloaded）。
+    ★ Esc 走的是 <c>AddHandler</c> 挂在整棵树上（键盘焦点可能停在任意控件上，
+      光靠 UserControl 自己的 KeyDown 是收不到的）。
+-->
+<UserControl
+    x:Class="HensieyeQuant.Views.CreditsPanel"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d">
+
+    <UserControl.Resources>
+        <!-- 片头那行最大的（HENSIEYE） -->
+        <Style x:Key="CreditsTitleStyle" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="FontSize" Value="40" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="CharacterSpacing" Value="300" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+        </Style>
+
+        <!-- 片头下面那句「开发人员 · 主要贡献者」 -->
+        <Style x:Key="CreditsSubStyle" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="Opacity" Value="0.6" />
+            <Setter Property="FontSize" Value="15" />
+            <Setter Property="CharacterSpacing" Value="120" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+        </Style>
+
+        <!-- 每一列的标题（主要开发者 / 相关贡献者 / Classmates / 技术支持 / 关于这个软件）
+             ★ 下面留宽一点的间隔，把标题和它的内容分开
+             ★ 文字全部居中（2026-11-26 按用户要求） -->
+        <Style x:Key="CreditsRoleStyle" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="Opacity" Value="0.7" />
+            <Setter Property="FontSize" Value="16" />
+            <Setter Property="CharacterSpacing" Value="120" />
+            <Setter Property="Margin" Value="0,0,0,10" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="TextAlignment" Value="Center" />
+        </Style>
+
+        <!-- 名单里的一个名字（一行一个）；同样居中 -->
+        <Style x:Key="CreditsNameStyle" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="FontSize" Value="20" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="TextAlignment" Value="Center" />
+        </Style>
+
+        <!-- 说明 / 信息行（居中；可能换行） -->
+        <Style x:Key="CreditsNoteStyle" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="Opacity" Value="0.72" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="LineHeight" Value="22" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="TextAlignment" Value="Center" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+        </Style>
+    </UserControl.Resources>
+
+    <Grid x:Name="Root" Background="Black">
+
+        <!-- ==================== 一屏放完的名单 ====================
+             ★ Viewbox + DownOnly：设计宽度 1000，窗口不够宽就整体等比缩小，
+               所以**任何窗口尺寸下都完整可见**，不会溢出、不会有滚动条。
+             ★★ 2026-11-27 按用户要求：整块文字**在窗口中居中**（水平 + 垂直），
+               同时不钻到右上角那两个按钮底下 ——
+               上边距 100（按钮从窗口顶部 48 起、本身约 36 高，100 已在它们下面）、
+               下边距 36，于是居中点比"绝对正中"低 32 像素，视觉上就是正中间。
+               窗口再矮，Viewbox 也只会把内容等比缩小，不会顶到按钮上。 -->
+        <Viewbox Stretch="Uniform"
+                 StretchDirection="DownOnly"
+                 HorizontalAlignment="Center"
+                 VerticalAlignment="Center"
+                 Margin="48,100,48,36">
+            <Grid Width="1000">
+                <!-- ★★ 只有一列（整宽 1000）：所有文字都在这一整块里居中 = 在窗口里居中。
+                     ★ 以前这里是两列（文字 780 + 海报 220），海报即使收着也一直占着那 220，
+                       于是文字看起来整体偏左 —— 2026-11-27 按用户要求改掉了。
+                       片尾图现在**不占列宽**，叠在右侧的空白处（见下面的 Image）。 -->
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <!-- ① 片头 -->
+                <StackPanel Grid.Row="0" Grid.Column="0" Spacing="6" Margin="0,0,0,34">
+                    <TextBlock Text="HENSIEYE" Style="{StaticResource CreditsTitleStyle}" />
+                    <TextBlock Text="开发人员 · 主要贡献者" Style="{StaticResource CreditsSubStyle}" />
+                </StackPanel>
+
+                <!-- ② 名单（2026-11-26 按用户要求重排）：
+                     **主要开发者单独占一行**（整块居中），其余三列排在它下面一行。
+                     ★ 所有文字都居中（见 CreditsRoleStyle / CreditsNameStyle）。
+                     ★ 下面那三列的宽度**写死**（150/150/230）：名字长短不一时列也不会跳，
+                       这是"排版整齐"的关键；最后一列给技术支持（条目最长）留宽一些。 -->
+                <StackPanel Grid.Row="1" Grid.Column="0" Spacing="0">
+
+                    <!-- ②-1 主要开发者（独占一行，整块居中） -->
+                    <StackPanel Spacing="6" HorizontalAlignment="Center" Margin="0,0,0,34">
+                        <TextBlock Text="主要开发者" Style="{StaticResource CreditsRoleStyle}" />
+                        <TextBlock Text="项目经理兼策划：张雅婷" Style="{StaticResource CreditsNameStyle}" />
+                        <TextBlock Text="首席开发工程师：李沐晨" Style="{StaticResource CreditsNameStyle}" />
+                        <TextBlock Text="首席开发工程师：张鼎" Style="{StaticResource CreditsNameStyle}" />
+                        <TextBlock Text="软件顾问兼首席工程师：闫圣旺" Style="{StaticResource CreditsNameStyle}" />
+                    </StackPanel>
+
+                    <!-- ②-2 其余三列：在下方排成一行，整块居中 -->
+                    <Grid HorizontalAlignment="Center" ColumnSpacing="24">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="150" />
+                            <ColumnDefinition Width="150" />
+                            <ColumnDefinition Width="230" />
+                        </Grid.ColumnDefinitions>
+
+                        <!-- 相关贡献者 -->
+                        <StackPanel Grid.Column="0" Spacing="6">
+                            <TextBlock Text="相关贡献者" Style="{StaticResource CreditsRoleStyle}" />
+                            <TextBlock Text="李老师" Style="{StaticResource CreditsNameStyle}" />
+                            <TextBlock Text="Ms Li" Style="{StaticResource CreditsNameStyle}" />
+                            <TextBlock Text="Mr xue" Style="{StaticResource CreditsNameStyle}" />
+                            <TextBlock Text="Ms qin" Style="{StaticResource CreditsNameStyle}" />
+                            <TextBlock Text="Mr han" Style="{StaticResource CreditsNameStyle}" />
+                        </StackPanel>
+
+                        <!-- 同学 -->
+                        <StackPanel Grid.Column="1" Spacing="6">
+                            <TextBlock Text="Classmates" Style="{StaticResource CreditsRoleStyle}" />
+                            <TextBlock Text="孔同学" Style="{StaticResource CreditsNameStyle}" />
+                            <TextBlock Text="曹同学" Style="{StaticResource CreditsNameStyle}" />
+                            <TextBlock Text="苏同学" Style="{StaticResource CreditsNameStyle}" />
+                        </StackPanel>
+
+                        <!-- 技术支持（这个项目**真正在用的**东西；
+                             加/改条目直接在这几行 TextBlock 上动，列宽够放） -->
+                        <StackPanel Grid.Column="2" Spacing="6">
+                            <TextBlock Text="技术支持" Style="{StaticResource CreditsRoleStyle}" />
+                            <TextBlock Text="DeepSeek-V4.1-Flash" Style="{StaticResource CreditsNameStyle}" />
+                            <TextBlock Text="GitHub" Style="{StaticResource CreditsNameStyle}" />
+                            <TextBlock Text="Microsoft WinUI 3" Style="{StaticResource CreditsNameStyle}" />
+                            <TextBlock Text=".NET 8" Style="{StaticResource CreditsNameStyle}" />
+                            <TextBlock Text="Windows App SDK" Style="{StaticResource CreditsNameStyle}" />
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+
+                <!-- ③ 未提及但同样有贡献的人 -->
+                <TextBlock Grid.Row="2" Grid.Column="0"
+                           Margin="0,28,0,0"
+                           Text=""
+                           Style="{StaticResource CreditsNoteStyle}" />
+
+                <!-- ④ 分隔线 -->
+                <Border Grid.Row="3" Grid.Column="0"
+                        Height="1"
+                        Width="560"
+                        Margin="0,24"
+                        HorizontalAlignment="Center"
+                        Background="#2AFFFFFF" />
+
+                <!-- ⑤ 关于这个软件（内容来自 Services/Legal 与 AuthApi.BaseUrl，见 FillInfo） -->
+                <StackPanel Grid.Row="4" Grid.Column="0" Spacing="4">
+                    <TextBlock Text=""
+                               Style="{StaticResource CreditsRoleStyle}"
+                               HorizontalAlignment="Center"
+                               Margin="0,0,0,10" />
+                    <TextBlock x:Name="InfoVersion" Style="{StaticResource CreditsNoteStyle}" />
+                    <TextBlock x:Name="InfoRights" Style="{StaticResource CreditsNoteStyle}" />
+                    <TextBlock x:Name="InfoSupport" Style="{StaticResource CreditsNoteStyle}" />
+                    <TextBlock x:Name="InfoSite" Style="{StaticResource CreditsNoteStyle}" />
+                </StackPanel>
+
+                <!-- ⑥ 片尾 -->
+                <StackPanel Grid.Row="5" Grid.Column="0" Spacing="2" Margin="0,24,0,0">
+                    <TextBlock Text=""
+                               Style="{StaticResource CreditsNoteStyle}"
+                               FontSize="15" />
+                    <TextBlock Text="HENSIEYE · 2026"
+                               Style="{StaticResource CreditsNoteStyle}"
+                               FontSize="12"
+                               Opacity="0.5" />
+                </StackPanel>
+
+                <!-- ==================== 片尾图（叠在右侧空白处，不占列宽、不遮挡文字） ====================
+                     地址 = 服务器上的 public/assets/p/1.jpg（见 CreditsPanel.xaml.cs 的 PosterUrl）。
+                     ★ 固定 200×300 + Uniform：图片完整显示、不裁剪；
+                       没下到 / 解不开时这一格就空着（**不显示任何提示文字**），
+                       版式不会因为它的有无而跳动。
+                     ★★ 关键：它是**右对齐的叠加层**，不从 Grid 里分走任何宽度 ——
+                       所以文字块的居中点始终是整块 1000 的正中（= 窗口正中）。
+                     ★ 用 JPG 而不是 HEIC：HEIC 要这台机器装了「HEIF/HEVC 扩展」才解得开
+                       （教室机器基本没装），JPG 是系统自带解码器，一定显示得出来。 -->
+                <Image Grid.Row="0" Grid.RowSpan="6" Grid.Column="0"
+                       x:Name="Poster"
+                       Width="200"
+                       Height="300"
+                       Margin="0,120,0,0"
+                       HorizontalAlignment="Right"
+                       VerticalAlignment="Top"
+                       Visibility="Collapsed"
+                       Stretch="Uniform"
+                       ImageFailed="Poster_ImageFailed" />
+
+            </Grid>
+        </Viewbox>
+
+        <!-- ==================== 右上角：关闭音乐 + 返回（都是原生按钮） ====================
+             ★ 放在最后 = 画在最上面：名单不会盖住它们。
+             ★ 位置与登录页右上角那个语言按钮同一个习惯（往下 48），
+               免得和系统那三个窗口按钮叠在一起。
+             ★ 关闭音乐的按钮**自己换字**：正在播 → 「关闭音乐」；已停 → 「播放音乐」
+               （见 CreditsPanel.UpdateMusicButton）。
+             ★★ 2026-11-27 按用户要求：原来的「关闭」改成「返回」——
+               它收起这一层、回到**打开它的那个界面**（登录页打开就回登录页，
+               表格页打开就回表格页），图标同时换成返回箭头（Symbol.Back）。 -->
+        <StackPanel Orientation="Horizontal"
+                    Spacing="8"
+                    HorizontalAlignment="Right"
+                    VerticalAlignment="Top"
+                    Margin="0,48,22,0">
+            <Button x:Name="MusicButton"
+                    Click="Music_Click"
+                    ToolTipService.ToolTip="{x:Bind L('credits.musicTip')}">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <!-- E74F = Mute、E767 = Volume（Segoe Fluent Icons 里就有的字形，不自绘） -->
+                    <FontIcon x:Name="MusicIcon"
+                              FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                              Glyph="&#xE74F;"
+                              FontSize="14" />
+                    <TextBlock x:Name="MusicText" Text="{x:Bind L('credits.musicOff')}" />
+                </StackPanel>
+            </Button>
+
+            <Button Click="Close_Click"
+                    ToolTipService.ToolTip="{x:Bind L('credits.backTip')}">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <!-- Symbol.Back = 左边一个箭头（系统原生字形，不自绘） -->
+                    <SymbolIcon Symbol="Back" />
+                    <TextBlock Text="{x:Bind L('credits.back')}" />
+                </StackPanel>
+            </Button>
+        </StackPanel>
+    </Grid>
+</UserControl>

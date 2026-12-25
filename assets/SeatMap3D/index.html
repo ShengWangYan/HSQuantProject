@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Seat map 3D</title>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #1c1c1e; }
+    #canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+    #hint {
+      position: absolute; left: 10px; bottom: 10px; font: 12px "Segoe UI", sans-serif;
+      color: rgba(255,255,255,.55); pointer-events: none; user-select: none;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="canvas"></canvas>
+  <div id="hint">拖动旋转 · 滚轮缩放 · 点击座位</div>
+  <script type="module" src="scene.js"></script>
+</body>
+</html>

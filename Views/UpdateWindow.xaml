@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  「发现新版本」提示窗。
+  主界面打开时居中贴在主窗口附近；缩到托盘时贴在桌面右下角。
+  下载开始后可最小化 / 关闭窗口，更新在后台继续。
+-->
+<Window
+    x:Class="HensieyeQuant.Views.UpdateWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <Grid x:Name="Card"
+          CornerRadius="8"
+          Background="{ThemeResource SolidBackgroundFillColorSecondaryBrush}">
+
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Grid Grid.Row="0" Padding="16,12,8,0" ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <TextBlock x:Name="TitleText"
+                       Grid.Column="0"
+                       Style="{StaticResource BodyStrongTextBlockStyle}"
+                       TextTrimming="CharacterEllipsis"
+                       VerticalAlignment="Center" />
+
+            <Button x:Name="MinimizeButton"
+                    Grid.Column="1"
+                    Click="Minimize_Click"
+                    Padding="0"
+                    Width="24" Height="24"
+                    Background="Transparent"
+                    BorderThickness="0"
+                    CornerRadius="4"
+                    ToolTipService.ToolTip="{x:Bind L('update.minimizeTip')}">
+                <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                          Glyph="&#xE921;" FontSize="11" />
+            </Button>
+
+            <Button x:Name="CloseButton"
+                    Grid.Column="2"
+                    Click="Close_Click"
+                    Padding="0"
+                    Width="24" Height="24"
+                    Background="Transparent"
+                    BorderThickness="0"
+                    CornerRadius="4"
+                    ToolTipService.ToolTip="{x:Bind L('update.laterTip')}">
+                <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                          Glyph="&#xE711;" FontSize="11" />
+            </Button>
+        </Grid>
+
+        <ScrollViewer Grid.Row="1"
+                      Margin="16,8,16,0"
+                      MaxHeight="160"
+                      VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollMode="Disabled">
+            <TextBlock x:Name="NotesText"
+                       Style="{StaticResource BodyTextBlockStyle}"
+                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                       TextWrapping="Wrap" />
+        </ScrollViewer>
+
+        <StackPanel Grid.Row="2" Margin="16,12,16,16" Spacing="10">
+            <ProgressBar x:Name="Bar"
+                         Minimum="0" Maximum="1"
+                         Visibility="Collapsed" />
+
+            <TextBlock x:Name="StatusText"
+                       Style="{StaticResource CaptionTextBlockStyle}"
+                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                       TextWrapping="Wrap" />
+
+            <StackPanel x:Name="Buttons" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                <Button x:Name="LaterButton" Content="{x:Bind L('update.later')}" Click="Later_Click" />
+                <Button x:Name="InstallButton" Content="{x:Bind L('update.install')}"
+                        Style="{StaticResource AccentButtonStyle}"
+                        Click="Install_Click" />
+            </StackPanel>
+        </StackPanel>
+    </Grid>
+</Window>

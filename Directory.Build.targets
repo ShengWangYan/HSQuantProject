@@ -1,0 +1,86 @@
+<Project>
+
+  <!--
+    ============================================================================
+    本地开发用快速增量构建（仅当命令行显式传入 -p:HyFastBuild=true 时生效）
+
+    背景：WinUI 3 的 MarkupCompilePass1 / XamlPreCompile / MarkupCompilePass2
+    三个目标没有 Inputs/Outputs 增量判断，每次 dotnet build 都会全量调用
+    XamlCompiler.exe 编译全部 XAML（本机约 35 秒），即使只改了 C#。
+    此外 XamlPreCompile + CoreCompile 会把 C# 编译两遍。
+
+    快速模式下：
+      · 跳过上述 XAML 编译目标，复用上一次完整构建生成在 IntermediateOutputPath
+        下的 *.g.cs / *.g.i.cs / XamlTypeInfo.g.cs；
+      · 只执行一遍 CoreCompile；
+      · 把这些 XAML 生成文件加入 FileWrites，避免 IncrementalClean 误删它们。
+
+    XAML / csproj / 依赖 / 公共 API 变化时必须走完整构建（dev.cmd 会自动判断）。
+    ============================================================================
+  -->
+
+  <ItemGroup Condition="'$(HyFastBuild)' == 'true'">
+    <_HyPrepareResourcesDependsOn Include="$(PrepareResourcesDependsOn)" />
+    <_HyPrepareResourcesDependsOn Remove="MarkupCompilePass1;XamlPreCompile;MarkupCompilePass2" />
+  </ItemGroup>
+
+  <PropertyGroup Condition="'$(HyFastBuild)' == 'true'">
+    <PrepareResourcesDependsOn>@(_HyPrepareResourcesDependsOn)</PrepareResourcesDependsOn>
+    <!-- 仅改 C# 时资源/PRI 不会变化，跳过 PRI 展开与重新生成（完整构建会跑） -->
+    <AppxGeneratePriEnabled>false</AppxGeneratePriEnabled>
+    <!--
+      CreateWinRTRegistration 的目标是合并 WindowsAppSDK 的清单到
+      obj\...\Manifests\app.manifest（约 127 KB，必须嵌入 exe，否则自包含运行会失败）。
+      增量跳过该目标时它的依赖目标不会执行，ApplicationManifest 不会指向合并后的清单，
+      这里显式指定，保证快速构建嵌入的仍是合并后的清单。
+    -->
+    <Win32Manifest Condition="Exists('$(MSBuildProjectDirectory)\$(IntermediateOutputPath)Manifests\app.manifest')">$(MSBuildProjectDirectory)\$(IntermediateOutputPath)Manifests\app.manifest</Win32Manifest>
+    <EmbeddedWin32Manifest Condition="Exists('$(MSBuildProjectDirectory)\$(IntermediateOutputPath)Manifests\app.manifest')">$(MSBuildProjectDirectory)\$(IntermediateOutputPath)Manifests\app.manifest</EmbeddedWin32Manifest>
+  </PropertyGroup>
+
+  <!-- 在 CoreCompile 的依赖缓存计算之前把 XAML 生成代码加进 Compile -->
+  <Target Name="_HyFastBuildInjectGeneratedCode"
+          BeforeTargets="_GenerateCompileDependencyCache;BeforeCompile;CoreCompile"
+          Condition="'$(HyFastBuild)' == 'true'">
+
+    <Error Condition="!Exists('$(IntermediateOutputPath)XamlTypeInfo.g.cs')"
+           Text="HyFastBuild 找不到 $(IntermediateOutputPath)XamlTypeInfo.g.cs。请先执行一次完整构建：dotnet build -p:HyFastBuild=false" />
+
+    <ItemGroup>
+      <_HyXamlCode Include="@(Page->'$(MSBuildProjectDirectory)\$(IntermediateOutputPath)%(RelativeDir)%(Filename).g.i.cs')" />
+      <_HyXamlCode Include="@(Page->'$(MSBuildProjectDirectory)\$(IntermediateOutputPath)%(RelativeDir)%(Filename).g.cs')" />
+      <_HyXamlCode Include="@(ApplicationDefinition->'$(MSBuildProjectDirectory)\$(IntermediateOutputPath)%(RelativeDir)%(Filename).g.i.cs')" />
+      <_HyXamlCode Include="@(ApplicationDefinition->'$(MSBuildProjectDirectory)\$(IntermediateOutputPath)%(RelativeDir)%(Filename).g.cs')" />
+      <_HyXamlCode Include="$(MSBuildProjectDirectory)\$(IntermediateOutputPath)XamlTypeInfo.g.cs" />
+      <!-- 没有 x:Class 的 XAML（如 Theme\Brand.xaml）不会生成代码文件，过滤掉不存在的路径 -->
+      <_HyXamlCode Remove="@(_HyXamlCode)" Condition="!Exists('%(FullPath)')" />
+
+      <!-- 上一次完整构建产出的 XBF / 处理后 XAML 也保留，供复制到输出目录 / PRI 使用 -->
+      <_HyXamlArtifacts Include="@(Page->'$(IntermediateOutputPath)%(RelativeDir)%(Filename).xbf')" />
+      <_HyXamlArtifacts Include="@(Page->'$(IntermediateOutputPath)%(RelativeDir)%(Filename).xaml')" />
+      <_HyXamlArtifacts Include="@(ApplicationDefinition->'$(IntermediateOutputPath)%(RelativeDir)%(Filename).xbf')" />
+      <_HyXamlArtifacts Include="@(ApplicationDefinition->'$(IntermediateOutputPath)%(RelativeDir)%(Filename).xaml')" />
+      <_HyXamlArtifacts Remove="@(_HyXamlArtifacts)" Condition="!Exists('%(FullPath)')" />
+
+      <Compile Include="@(_HyXamlCode)" Exclude="@(Compile)" />
+      <FileWrites Include="@(_HyXamlCode);@(_HyXamlArtifacts)" />
+    </ItemGroup>
+
+    <!--
+      快速模式跳过了 PRI / 资源展开等目标，这里保留上一次完整构建记录的 FileWrites，
+      防止 IncrementalClean 把输出目录里的运行时文件、XBF、PRI 等当成孤立文件删掉。
+    -->
+    <ReadLinesFromFile File="$(IntermediateOutputPath)$(CleanFile)" Condition="Exists('$(IntermediateOutputPath)$(CleanFile)')">
+      <Output TaskParameter="Lines" ItemName="_HyPriorFileWrites" />
+    </ReadLinesFromFile>
+    <ItemGroup>
+      <FileWrites Include="@(_HyPriorFileWrites)" />
+    </ItemGroup>
+
+    <Error Condition="!Exists('$(MSBuildProjectDirectory)\$(IntermediateOutputPath)Manifests\app.manifest')"
+           Text="HyFastBuild 找不到合并后的清单 $(IntermediateOutputPath)Manifests\app.manifest。请先执行一次完整构建：dotnet build -p:HyFastBuild=false" />
+
+    <Message Importance="high" Text="HyFastBuild: 跳过 XAML 编译（复用 $(IntermediateOutputPath) 下的生成文件），仅编译 C#。" />
+  </Target>
+
+</Project>

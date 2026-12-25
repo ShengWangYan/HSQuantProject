@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  惩罚白板幻灯片（老师预览 / 学生开箱带外皮 / 开箱·转盘结果共用）
+
+  ★ Front = 老师 16:9 白板内容（图 + 字，按比例还原）—— 结果就是这块「PPT」。
+  ★ Back  = 开箱带问号卡背（抽前不露内容）。
+  ★ 位置按宽高比例存，任意像素尺寸下布局一致。
+-->
+<UserControl
+    x:Class="HensieyeQuant.Views.PunishCardView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <Grid x:Name="Root">
+        <!-- ==================== 正面 ====================
+             ★ 卡面固定用"纸白 + 深墨字"，**不跟主题走**：
+               以前用 ThemeResource 的卡片底与正文色，深色主题下是深灰底 +
+               白字、浅色主题下是白底 + 黑字 —— 看着正常，但一旦卡片被
+               放进别的底色里（结果面板 / 开箱条），字和底就可能撞成一片。
+               卡牌本来就该像一张纸：白底黑字在任何主题下都读得清。 -->
+        <Border x:Name="Front"
+                CornerRadius="4"
+                Background="#FFFDFBF6"
+                BorderBrush="#26000000"
+                BorderThickness="1">
+            <Grid>
+                <Canvas x:Name="Board" Margin="0">
+                    <Image x:Name="Pic"
+                           Stretch="Uniform"
+                           Visibility="Collapsed" />
+
+                    <TextBlock x:Name="BoardText"
+                               TextWrapping="Wrap"
+                               Foreground="#FF1D1A16" />
+
+                    <!-- 倒计时徽标：位置由老师在白板里拖好（timerX / timerY），
+                         这里只按比例摆上去；只有设了计时的卡片才会出现。 -->
+                    <Border x:Name="TimerBadge"
+                            CornerRadius="10"
+                            Background="#E61D1A16"
+                            Padding="7,3"
+                            Visibility="Collapsed">
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                            <FontIcon Glyph="&#xE916;"
+                                      FontSize="10"
+                                      Foreground="White"
+                                      VerticalAlignment="Center" />
+                            <TextBlock x:Name="TimerText"
+                                       FontSize="12"
+                                       FontWeight="SemiBold"
+                                       Foreground="White"
+                                       VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Border>
+                </Canvas>
+            </Grid>
+        </Border>
+
+        <!-- ==================== 背面：透明底 + 问号（开箱带已改用原生 Border，此处兜底） ==================== -->
+        <Border x:Name="Back"
+                CornerRadius="8"
+                Visibility="Collapsed"
+                Background="Transparent"
+                BorderThickness="1"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
+            <TextBlock x:Name="BackText"
+                       Text="？"
+                       FontSize="42"
+                       FontWeight="SemiBold"
+                       HorizontalAlignment="Center"
+                       VerticalAlignment="Center"
+                       TextAlignment="Center"
+                       Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+        </Border>
+    </Grid>
+</UserControl>

@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="HensieyeQuant.Views.TrayMenuWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d">
+
+    <!-- 悬浮窗（托盘）展开窗口。
+         ★ 全部用系统主题画刷：底色、描边、悬停态都跟着软件的浅色/深色主题走，
+           没有一处写死颜色 —— 这就是"主题色和软件一致"。
+         ★ 不加任何自绘图形：六枚图标是项目自带的 .ico（assets 下），
+           其余就是原生 Button，悬停/按下用 WinUI 自带的那套过渡（"润滑"）。
+         ★ 字号刻意比普通菜单大一档（16），字重 SemiBold —— 托盘旁边的小窗要一眼看清。 -->
+    <Grid Background="{ThemeResource SolidBackgroundFillColorSecondaryBrush}">
+        <Grid.Resources>
+            <!-- 悬浮窗里每一个条目：整行可点、图标 + 文字。
+                 悬停 / 按下的底色与过渡全部沿用 WinUI 自带的那套（所以"润滑"）。 -->
+            <Style x:Key="TrayItemButtonStyle" TargetType="Button">
+                <Setter Property="HorizontalAlignment" Value="Stretch" />
+                <Setter Property="HorizontalContentAlignment" Value="Left" />
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="CornerRadius" Value="4" />
+                <Setter Property="Padding" Value="6,3" />
+                <Setter Property="FontSize" Value="14" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+            </Style>
+        </Grid.Resources>
+
+        <!-- ★ 整块就是一层平铺的面：外面不再套一层"带描边 + 带外边距"的卡片 ——
+             那样会在窗口边上留出一圈底色，看着就是一条白边。 -->
+        <Border Padding="4,4">
+
+            <StackPanel Spacing="0">
+                <Button x:Name="ShowMainButton" Style="{StaticResource TrayItemButtonStyle}" Click="ShowMain_Click">
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <Image x:Name="ShowMainIcon" Width="16" Height="16" />
+                        <TextBlock Text="{x:Bind L('tray.showMain')}" />
+                    </StackPanel>
+                </Button>
+
+                <Button x:Name="ExportButton" Style="{StaticResource TrayItemButtonStyle}" Click="Export_Click">
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <Image x:Name="ExportIcon" Width="16" Height="16" />
+                        <TextBlock Text="{x:Bind L('tray.exportNow')}" />
+                    </StackPanel>
+                </Button>
+
+                <Button x:Name="AutoButton" Style="{StaticResource TrayItemButtonStyle}" Click="Auto_Click">
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <Image x:Name="AutoIcon" Width="16" Height="16" />
+                        <TextBlock Text="{x:Bind L('tray.autoExport')}" />
+                        <!-- 开 / 关 只用一个原生图标表示，不写文字也不自绘 -->
+                        <SymbolIcon x:Name="AutoCheck" Symbol="Accept" Width="16" Height="16" />
+                    </StackPanel>
+                </Button>
+
+                <Button x:Name="LocationButton" Style="{StaticResource TrayItemButtonStyle}" Click="Location_Click">
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <Image x:Name="LocationIcon" Width="16" Height="16" />
+                        <!-- ★ 这一条的文字在代码里会按"有没有设过导出位置"改写
+                             （见 TrayMenuWindow.xaml.cs 的 LocationText.Text = …），
+                             这里给的只是初始文案。 -->
+                        <TextBlock x:Name="LocationText" Text="{x:Bind L('tray.exportLocation')}" />
+                    </StackPanel>
+                </Button>
+
+                <!-- 检查更新：和设置页那个按钮走**同一套**逻辑（CheckDetailedAsync）。
+                     ★ 图标用项目自带的 assets\update.ico（2026-10 从原生 Sync 符号换成它）：
+                       原来这里是 SymbolIcon(Sync) —— 一根通用"转圈"箭头，
+                       而 assets 里就有专门的更新图标，没道理不用。
+                       加载方式与上面五条**完全一致**（见 TrayMenuWindow.xaml.cs 的 Icon()），
+                       所以它和别的条目一样随程序输出（csproj 的 Content 清单里要有它）。 -->
+                <Button x:Name="UpdateButton" Style="{StaticResource TrayItemButtonStyle}" Click="Update_Click">
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <Image x:Name="UpdateIcon" Width="16" Height="16" />
+                        <TextBlock Text="{x:Bind L('tray.checkUpdate')}" />
+                    </StackPanel>
+                </Button>
+
+                <!-- ★ 分隔线（要给名字）：登录界面下菜单只剩"退出软件"一条，
+                     上面那五条连它一起收起来（见 TrayMenuWindow.xaml.cs 的 compact）——
+                     不然顶上会孤零零挂着一条横线。 -->
+                <Border x:Name="ExitDivider"
+                        Height="1"
+                        Margin="6,3"
+                        Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
+                <Button x:Name="ExitButton" Style="{StaticResource TrayItemButtonStyle}" Click="Exit_Click">
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <Image x:Name="ExitIcon" Width="16" Height="16" />
+                        <TextBlock Text="{x:Bind L('tray.exit')}" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>

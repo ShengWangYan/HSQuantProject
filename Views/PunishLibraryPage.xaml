@@ -1,0 +1,273 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  惩罚库（老师端）
+
+  ★ 新建 / 编辑 = 全屏 PPT 式大白板（16:9）：
+      图片可拖入、拖动、滚轮缩放；文字可拖动；保存按比例存，
+      学生端开箱 / 转盘结果按同一比例还原成幻灯片。
+  ★ 列表墙仍用小号白板预览（PunishCardView）。
+-->
+<Page
+    x:Class="HensieyeQuant.Views.PunishLibraryPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:services="using:HensieyeQuant.Services"
+    xmlns:views="using:HensieyeQuant.Views">
+
+    <Grid>
+        <Grid Padding="16" RowSpacing="10">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <Grid Grid.Row="0" ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Spacing="2">
+                    <TextBlock Text="{x:Bind L('punishLib.title')}"
+                               Style="{StaticResource TitleTextBlockStyle}" />
+                    <TextBlock x:Name="StatusText"
+                               Style="{StaticResource CaptionTextBlockStyle}"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               TextWrapping="Wrap" />
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8"
+                            VerticalAlignment="Center">
+                    <Button Content="{x:Bind L('punishLib.refresh')}" Click="Refresh_Click" />
+                    <Button Content="{x:Bind L('punishLib.create')}"
+                            Style="{StaticResource AccentButtonStyle}"
+                            Click="Create_Click" />
+                </StackPanel>
+            </Grid>
+
+            <Grid Grid.Row="1">
+                <GridView x:Name="LibraryGrid"
+                          ItemsSource="{x:Bind Items, Mode=OneWay}"
+                          SelectionMode="None"
+                          IsItemClickEnabled="True"
+                          ItemClick="Card_Click">
+                    <GridView.ItemTemplate>
+                        <DataTemplate x:DataType="services:PunishItem">
+                            <Border Style="{StaticResource HyCardStyle}"
+                                    Width="280"
+                                    Margin="0,0,12,12">
+                                <StackPanel Spacing="8">
+                                    <!-- 列表预览：与编辑白板同一 16:9 -->
+                                    <views:PunishCardView Item="{x:Bind}"
+                                                          Width="248" Height="140"
+                                                          HorizontalAlignment="Center" />
+
+                                    <TextBlock Text="{x:Bind DisplayTitle}"
+                                               Style="{StaticResource BodyStrongTextBlockStyle}"
+                                               TextWrapping="Wrap"
+                                               MaxLines="2" />
+
+                                    <Grid ColumnSpacing="6">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <TextBlock Text="{x:Bind BackSlogan}"
+                                                   Style="{StaticResource CaptionTextBlockStyle}"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   MaxLines="1" />
+
+                                        <TextBlock Grid.Column="1"
+                                                   Text="{x:Bind TimerBadge}"
+                                                   Style="{StaticResource CaptionTextBlockStyle}"
+                                                   Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                                   VerticalAlignment="Center" />
+                                    </Grid>
+
+                                    <StackPanel Orientation="Horizontal" Spacing="4"
+                                                HorizontalAlignment="Right">
+                                        <Button Click="Edit_Click" Tag="{x:Bind Id}"
+                                                Padding="8,4"
+                                                ToolTipService.ToolTip="{x:Bind EditTip}">
+                                            <FontIcon Glyph="&#xE70F;" FontSize="12" />
+                                        </Button>
+                                        <Button Click="Delete_Click" Tag="{x:Bind Id}"
+                                                Padding="8,4"
+                                                ToolTipService.ToolTip="{x:Bind DeleteTip}">
+                                            <FontIcon Glyph="&#xE74D;" FontSize="12" />
+                                        </Button>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </GridView.ItemTemplate>
+                </GridView>
+
+                <TextBlock x:Name="EmptyText"
+                           Text="{x:Bind L('punishLib.empty')}"
+                           Style="{StaticResource BodyTextBlockStyle}"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                           TextAlignment="Center"
+                           TextWrapping="Wrap"
+                           HorizontalAlignment="Center"
+                           VerticalAlignment="Center" />
+
+                <!-- ★ 原生加载圈（系统 ProgressRing）：首次进入拉服务器 / 新建白板时亮起。
+                     ★ IsActive 与 Visibility **一起切**（见 PunishLibraryPage.SetBusy）：
+                       藏起来时连旋转动画也停掉，不做无谓的绘制。 -->
+                <Grid x:Name="BusyLayer" Visibility="Collapsed" Background="#66000000">
+                    <ProgressRing x:Name="BusyRing" IsActive="False" Width="52" Height="52"
+                                  HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Grid>
+            </Grid>
+        </Grid>
+
+        <!-- ==================== PPT 式全屏白板编辑器 ==================== -->
+        <Grid x:Name="EditorOverlay"
+              Visibility="Collapsed"
+              Background="{ThemeResource SolidBackgroundFillColorBaseBrush}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="48" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <Grid Grid.Row="0" Padding="16,0" ColumnSpacing="12"
+                  BorderThickness="0,0,0,1"
+                  BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <TextBlock x:Name="EditorTitle"
+                           Text="{x:Bind L('punishLib.editTitle')}"
+                           Style="{StaticResource SubtitleTextBlockStyle}"
+                           VerticalAlignment="Center" />
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8"
+                            VerticalAlignment="Center">
+                    <Button Content="{x:Bind L('punishLib.cancel')}"
+                            Click="EditorCancel_Click" />
+                    <Button Content="{x:Bind L('punishLib.save')}"
+                            Style="{StaticResource AccentButtonStyle}"
+                            Click="EditorSave_Click" />
+                </StackPanel>
+            </Grid>
+
+            <Grid Grid.Row="1" ColumnSpacing="16" Padding="16">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="300" />
+                </Grid.ColumnDefinitions>
+
+                <!-- 大长方形白板（逻辑 960×540，Viewbox 自适应窗口） -->
+                <Viewbox Stretch="Uniform" HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
+                    <Grid Width="960" Height="540">
+                        <Border CornerRadius="4"
+                                Background="#FFFDFBF6"
+                                BorderBrush="#33000000"
+                                BorderThickness="1" />
+
+                        <Canvas x:Name="BoardCanvas"
+                                Width="960" Height="540"
+                                AllowDrop="True"
+                                Background="Transparent"
+                                DragOver="Board_DragOver"
+                                Drop="Board_Drop">
+                            <Image x:Name="BoardImage"
+                                   Width="500"
+                                   Stretch="Uniform"
+                                   MaxHeight="500"
+                                   Visibility="Collapsed"
+                                   ManipulationMode="TranslateX,TranslateY"
+                                   PointerPressed="BoardImage_PointerPressed"
+                                   PointerMoved="BoardImage_PointerMoved"
+                                   PointerReleased="BoardImage_PointerReleased"
+                                   PointerCaptureLost="BoardImage_PointerReleased"
+                                   PointerWheelChanged="BoardImage_PointerWheelChanged" />
+
+                            <TextBlock x:Name="BoardText"
+                                       FontSize="28"
+                                       Width="800"
+                                       TextWrapping="Wrap"
+                                       Foreground="#FF1D1A16"
+                                       ManipulationMode="TranslateX,TranslateY"
+                                       PointerPressed="BoardText_PointerPressed"
+                                       PointerMoved="BoardText_PointerMoved"
+                                       PointerReleased="BoardText_PointerReleased"
+                                       PointerCaptureLost="BoardText_PointerReleased" />
+
+                            <Border x:Name="BoardTimer"
+                                    CornerRadius="12"
+                                    Background="#E61D1A16"
+                                    Padding="10,5"
+                                    Visibility="Collapsed"
+                                    ManipulationMode="TranslateX,TranslateY"
+                                    PointerPressed="BoardTimer_PointerPressed"
+                                    PointerMoved="BoardTimer_PointerMoved"
+                                    PointerReleased="BoardTimer_PointerReleased"
+                                    PointerCaptureLost="BoardTimer_PointerReleased">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <FontIcon Glyph="&#xE916;"
+                                              FontSize="14"
+                                              Foreground="White"
+                                              VerticalAlignment="Center" />
+                                    <TextBlock x:Name="BoardTimerText"
+                                               FontSize="16"
+                                               FontWeight="SemiBold"
+                                               Foreground="White"
+                                               VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Border>
+                        </Canvas>
+
+                    </Grid>
+                </Viewbox>
+
+                <!-- 右侧属性栏 -->
+                <ScrollViewer Grid.Column="1"
+                              VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollMode="Disabled">
+                    <StackPanel Spacing="10">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button Content="{x:Bind L('punishLib.pickImage')}"
+                                    Click="PickImage_Click" />
+                            <Button Content="{x:Bind L('punishLib.clearImage')}"
+                                    Click="ClearImage_Click" />
+                        </StackPanel>
+
+                        <TextBox x:Name="EditTitleBox"
+                                 Header="{x:Bind L('punishLib.fieldTitle')}"
+                                 MaxLength="80" />
+
+                        <TextBox x:Name="EditTextBox"
+                                 Header="{x:Bind L('punishLib.fieldText')}"
+                                 AcceptsReturn="True"
+                                 Height="120"
+                                 TextWrapping="Wrap"
+                                 MaxLength="2000"
+                                 TextChanged="EditText_Changed" />
+
+                        <TextBox x:Name="EditSloganBox"
+                                 Header="{x:Bind L('punishLib.fieldSlogan')}"
+                                 MaxLength="40" />
+
+                        <NumberBox x:Name="TimerBox"
+                                   Header="{x:Bind L('punishLib.fieldTimer')}"
+                                   Minimum="0" Maximum="3600"
+                                   SmallChange="30" LargeChange="60"
+                                   SpinButtonPlacementMode="Compact"
+                                   ValueChanged="TimerBox_ValueChanged" />
+
+                        <TextBlock x:Name="EditHint"
+                                   Style="{StaticResource CaptionTextBlockStyle}"
+                                   Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                                   TextWrapping="Wrap" />
+                    </StackPanel>
+                </ScrollViewer>
+            </Grid>
+        </Grid>
+    </Grid>
+</Page>

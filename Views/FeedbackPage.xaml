@@ -1,0 +1,367 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  反馈（整页）—— 界面按**微软反馈中心**（Windows「反馈中心」首页）的样子做。
+
+  ★ 2026-10 按用户要求新增：工具条上那个「反馈」按钮现在进这一页（原来是个弹窗）。
+  ★ 结构对着反馈中心抄（照截图）：
+      大标题 + 副标题
+      ┌────────┬────────┬────────┐
+      │ 提出建议 │ 报告问题 │ 给予称赞 │   ← 三张类型卡片（点了进下面那层填内容）
+      └────────┴────────┴────────┘
+      反馈会带上你的账号…  ← 名字直接显示在这（2026-10 按用户要求：原来的「个人中心」按钮已移除）
+      其他反馈与支持选项 ─────────────
+        · 了解如何获取有关 HSQuant 的帮助   ← 点"转到 HSQuant 支持"开**网站的支持中心**
+      （★ 2026-10 按用户要求：「加入 HSQuant 内测计划」那一栏已整栏删除）
+
+  ★ 全部原生控件与系统资源：ScrollViewer / Button / SymbolIcon / FontIcon / HyperlinkButton /
+    TextBlock / TextBox / InfoBar / Border，没有自绘图形、没有写死颜色。
+  ★★ 动画全部是**原生 WinUI 动画**（2026-10 按用户要求"页面切换要有纯原生动画"），分两种放法：
+       · 换层（首页 ⇄ 填写层）：显式放一段 Storyboard（DoubleAnimation + 系统 CubicEase），
+         每次换层都跑 —— 见 FeedbackPage.AnimateLayerIn；
+       · 内容列的 ChildrenTransitions → RepositionThemeTransition：控件被挤动时平滑挪位。
+     ★ 为什么换层不用 XAML 里那套隐式过渡（EntranceThemeTransition）：
+       隐式过渡只在"元素第一次出现"时自己放一遍，来回切几次就没动静了；
+       显式播放才是"每次切换都有动画"。
+  ★ 两层结构（HomeLayer / ComposeLayer）与设置页那套一致：点类型卡片 → 同一页换一层填内容，
+    填完点「提交」发到服务器（与原来那个弹窗走的是同一个接口，见 FeedbackPage.xaml.cs）。
+-->
+<Page
+    x:Class="HensieyeQuant.Views.FeedbackPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d">
+
+    <!-- ★★ 2026-10 按用户要求：这份内容**在主窗口里打开** ——
+         主窗口里有一层「反馈」浮层（见 MainWindow.xaml 的 FeedbackLayer），
+         这一段就装在里面（内容由代码塞进 FeedbackHost，见 MainWindow.ShowFeedback）。
+
+         因此：
+           · 这里**不再需要** NavigationThemeTransition（那是给"Frame 换页"用的动画，
+             现在没有换页这回事了）；
+           · 原本顶部那一条「返回 + 页名」**整条删掉** —— 标题由浮层那条标题条负责，
+             出口由它右上角那个关闭按钮负责（见 MainWindow.xaml 的 FeedbackLayer）。
+         层与层之间的过渡照旧保留，见下面 HomeLayer / ComposeLayer 的 Transitions
+         以及内容列上的 ChildrenTransitions（全是系统原生过渡，没写一行动画代码）。 -->
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <!-- 填写层顶栏：取消固定在反馈窗口上方，不随表单滚动 -->
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- ★ 三个填写页（建议 / 问题 / 称赞）共用这一条顶栏：
+             进 ComposeLayer 时亮出，回首页时收起；点「取消」= GoHome。 -->
+        <Grid x:Name="ComposeTopBar"
+              Grid.Row="0"
+              Visibility="Collapsed"
+              Padding="20,6,20,6"
+              BorderThickness="0,0,0,1"
+              BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+              Background="{ThemeResource SolidBackgroundFillColorBaseBrush}">
+            <Button x:Name="CancelComposeButton"
+                    Click="CancelCompose_Click"
+                    Padding="16,4"
+                    HorizontalAlignment="Left"
+                    Content="{x:Bind L('common.cancel')}" />
+        </Grid>
+
+        <!-- ==================== 第一层：反馈中心首页 ==================== -->
+        <!-- ★ 换层动画：从填写层「取消」回到这一层时，整层淡入 + 自下方轻轻升起。 -->
+        <!-- ★ 一屏摆全：关掉纵向滚动 -->
+        <ScrollViewer x:Name="HomeLayer"
+                      Grid.Row="1"
+                      Padding="24,12,24,16"
+                      VerticalScrollBarVisibility="Disabled"
+                      HorizontalScrollMode="Disabled">
+            <!-- ★★ 换层动画（2026-10 按用户要求"反馈页面中页面切换要有纯原生动画"）：
+                 这一层回来时，由代码放一段**原生 Storyboard**（淡入 + 自下方轻轻升起），
+                 见 FeedbackPage.AnimateLayerIn。
+                 ★ 为什么改成显式播放、不再用 XAML 里那套隐式过渡：
+                   隐式过渡只在"元素第一次出现"时自己放一遍，来回切几次就没了；
+                   显式播放是**每次换层都跑**。
+                 ★ 这里只挂一个位移用的 TranslateTransform —— 动画本身由代码放。 -->
+            <ScrollViewer.RenderTransform>
+                <TranslateTransform x:Name="HomeSlide" />
+            </ScrollViewer.RenderTransform>
+
+            <!-- ★ MaxWidth：大屏上一行字铺到两千像素没法看（反馈中心的正文也是收窄居左的） -->
+            <StackPanel Spacing="12" MaxWidth="980" HorizontalAlignment="Left">
+                <StackPanel.ChildrenTransitions>
+                    <TransitionCollection>
+                        <RepositionThemeTransition />
+                    </TransitionCollection>
+                </StackPanel.ChildrenTransitions>
+
+                <StackPanel Spacing="4">
+                    <TextBlock Text="{x:Bind L('fb.title')}"
+                               Style="{StaticResource TitleTextBlockStyle}"
+                               FontSize="26" />
+                    <TextBlock Text="{x:Bind L('fb.subtitle')}"
+                               Style="{StaticResource BodyTextBlockStyle}"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                </StackPanel>
+
+                <Grid ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <Button Grid.Column="0" Tag="suggestion" Click="Type_Click"
+                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                            Padding="14,14" CornerRadius="8"
+                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
+                        <StackPanel Spacing="8" HorizontalAlignment="Center">
+                            <SymbolIcon Symbol="Comment" />
+                            <TextBlock Text="{x:Bind L('fb.suggestion')}" />
+                        </StackPanel>
+                    </Button>
+
+                    <Button Grid.Column="1" Tag="problem" Click="Type_Click"
+                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                            Padding="14,14" CornerRadius="8"
+                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
+                        <StackPanel Spacing="8" HorizontalAlignment="Center">
+                            <SymbolIcon Symbol="Important" />
+                            <TextBlock Text="{x:Bind L('fb.problem')}" />
+                        </StackPanel>
+                    </Button>
+
+                    <Button Grid.Column="2" Tag="praise" Click="Type_Click"
+                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                            Padding="14,14" CornerRadius="8"
+                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
+                        <StackPanel Spacing="8" HorizontalAlignment="Center">
+                            <SymbolIcon Symbol="Favorite" />
+                            <TextBlock Text="{x:Bind L('fb.praise')}" />
+                        </StackPanel>
+                    </Button>
+                </Grid>
+
+                <StackPanel Spacing="4">
+                    <TextBlock x:Name="AccountText"
+                               Style="{StaticResource HyCaptionStyle}"
+                               TextWrapping="Wrap" />
+                    <TextBlock x:Name="AccountName"
+                               Style="{StaticResource BodyStrongTextBlockStyle}"
+                               TextWrapping="Wrap" />
+                </StackPanel>
+
+                <StackPanel Spacing="8">
+                    <TextBlock Text="{x:Bind L('fb.more')}"
+                               Style="{StaticResource BodyStrongTextBlockStyle}" />
+                    <Border Height="1" Background="{ThemeResource HyDividerBrush}" />
+
+                    <StackPanel Spacing="4">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <SymbolIcon Symbol="Help" VerticalAlignment="Center" />
+                            <TextBlock Text="{x:Bind L('fb.helpTitle')}"
+                                       Style="{StaticResource BodyStrongTextBlockStyle}"
+                                       TextWrapping="Wrap"
+                                       VerticalAlignment="Center" />
+                        </StackPanel>
+                        <TextBlock Text="{x:Bind L('fb.helpDesc')}"
+                                   Style="{StaticResource HyCaptionStyle}"
+                                   TextWrapping="Wrap" />
+                        <HyperlinkButton Click="Support_Click" HorizontalAlignment="Left">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <TextBlock Text="{x:Bind L('fb.helpLink')}" />
+                                <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                                          Glyph="&#xE8A7;"
+                                          FontSize="12"
+                                          VerticalAlignment="Center" />
+                            </StackPanel>
+                        </HyperlinkButton>
+                    </StackPanel>
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- ==================== 第二层：填写并提交 ====================
+             ★ 2026-10 按用户要求：这一层照**微软反馈中心的提交表单**做（用户给的三张截图）。
+             ★ 与设置页同一套做法：同一页换一层，不弹窗口 ——
+               反馈中心里点类型卡片也是"进到一个新页面"，不是弹个对话框。
+             ★ 带 * 的是必填：总结、正文、类别、能否联系；都填了「提交」才可点
+               （见 FeedbackPage.UpdateSubmitState）。
+               ★ 2026-10 按用户要求去掉了「是否共享相关内容示例和其他日志文件」那一栏
+                 （连同它的必填星号），所以必填项少了它。
+             ★ 正文那一行的问句**按类型换**（见 BodyLabel 与 FeedbackPage.Type_Click）：
+                 提出建议 / 报告问题 →"我们可以在哪些方面进行改进？"
+                 给予称赞           →"你喜欢哪些内容？"
+               （三张截图里就是这两个问句。） -->
+        <!-- ★ 三个填写页（建议 / 问题 / 称赞）共用：左右两列压矮，一屏摆全、不纵向滑 -->
+        <ScrollViewer x:Name="ComposeLayer"
+                      Grid.Row="1"
+                      Visibility="Collapsed"
+                      Padding="20,10,20,14"
+                      VerticalScrollBarVisibility="Disabled"
+                      HorizontalScrollMode="Disabled">
+            <ScrollViewer.RenderTransform>
+                <TranslateTransform x:Name="ComposeSlide" />
+            </ScrollViewer.RenderTransform>
+
+            <Grid MaxWidth="980" HorizontalAlignment="Stretch" RowSpacing="10" ColumnSpacing="20">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <TextBlock Grid.Row="0" Grid.ColumnSpan="2"
+                           Text="{x:Bind L('fb.form.title')}"
+                           Style="{StaticResource TitleTextBlockStyle}"
+                           FontSize="24" />
+
+                <!-- 左列：总结 / 正文 / 类别 -->
+                <StackPanel Grid.Row="1" Grid.Column="0" Spacing="8">
+                    <StackPanel Spacing="4">
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                            <TextBlock Text="{x:Bind L('fb.f.summary')}"
+                                       Style="{StaticResource BodyStrongTextBlockStyle}" />
+                            <TextBlock Text="*"
+                                       Style="{StaticResource BodyStrongTextBlockStyle}"
+                                       Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
+                        </StackPanel>
+                        <TextBox x:Name="SummaryBox"
+                                 PlaceholderText="{x:Bind L('fb.f.summaryHint')}"
+                                 MaxLength="200"
+                                 TextChanged="Form_Changed" />
+                    </StackPanel>
+
+                    <StackPanel Spacing="4">
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                            <TextBlock x:Name="BodyLabel"
+                                       Style="{StaticResource BodyStrongTextBlockStyle}" />
+                            <TextBlock Text="*"
+                                       Style="{StaticResource BodyStrongTextBlockStyle}"
+                                       Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
+                        </StackPanel>
+                        <TextBox x:Name="DetailBox"
+                                 PlaceholderText="{x:Bind L('fb.f.bodyHint')}"
+                                 AcceptsReturn="True"
+                                 TextWrapping="Wrap"
+                                 MinHeight="120"
+                                 Height="140"
+                                 MaxLength="5000"
+                                 TextChanged="Form_Changed" />
+                    </StackPanel>
+
+                    <StackPanel Spacing="4">
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                            <TextBlock Text="{x:Bind L('fb.f.category')}"
+                                       Style="{StaticResource BodyStrongTextBlockStyle}" />
+                            <TextBlock Text="*"
+                                       Style="{StaticResource BodyStrongTextBlockStyle}"
+                                       Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
+                        </StackPanel>
+                        <ComboBox x:Name="CategoryBox"
+                                  IsEditable="True"
+                                  PlaceholderText="{x:Bind L('fb.f.categoryPlaceholder')}"
+                                  HorizontalAlignment="Stretch"
+                                  MaxDropDownHeight="240"
+                                  LostFocus="Form_Changed"
+                                  SelectionChanged="Form_Changed">
+                            <ComboBoxItem Content="{x:Bind L('fb.cat.activation')}" />
+                            <ComboBoxItem Content="{x:Bind L('fb.cat.sheet')}" />
+                            <ComboBoxItem Content="{x:Bind L('fb.cat.student')}" />
+                            <ComboBoxItem Content="{x:Bind L('fb.cat.daily')}" />
+                            <ComboBoxItem Content="{x:Bind L('fb.cat.ai')}" />
+                            <ComboBoxItem Content="{x:Bind L('fb.cat.ui')}" />
+                            <ComboBoxItem Content="{x:Bind L('fb.cat.account')}" />
+                            <ComboBoxItem Content="{x:Bind L('fb.cat.other')}" />
+                        </ComboBox>
+                    </StackPanel>
+                </StackPanel>
+
+                <!-- 右列：附件 / 联系 / 隐私 / 提交 -->
+                <StackPanel Grid.Row="1" Grid.Column="1" Spacing="8">
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="{x:Bind L('fb.f.details')}"
+                                   Style="{StaticResource BodyStrongTextBlockStyle}" />
+                        <TextBlock Text="{x:Bind L('fb.f.detailsHint')}"
+                                   Style="{StaticResource HyCaptionStyle}"
+                                   TextWrapping="Wrap"
+                                   MaxLines="2"
+                                   TextTrimming="CharacterEllipsis" />
+                        <Button Click="Attach_Click" HorizontalAlignment="Left">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                                          Glyph="&#xE723;"
+                                          FontSize="14" />
+                                <TextBlock Text="{x:Bind L('fb.f.attach')}" />
+                            </StackPanel>
+                        </Button>
+                        <TextBlock x:Name="AttachText"
+                                   Style="{StaticResource HyCaptionStyle}"
+                                   TextWrapping="Wrap"
+                                   MaxLines="2"
+                                   TextTrimming="CharacterEllipsis" />
+                        <CheckBox x:Name="TranslationCheck"
+                                  Content="{x:Bind L('fb.f.translation')}"
+                                  ToolTipService.ToolTip="{x:Bind L('fb.f.translationTip')}" />
+                    </StackPanel>
+
+                    <StackPanel Spacing="2">
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                            <TextBlock Text="{x:Bind L('fb.f.canContact')}"
+                                       Style="{StaticResource BodyStrongTextBlockStyle}"
+                                       TextWrapping="Wrap" />
+                            <TextBlock Text="*"
+                                       Style="{StaticResource BodyStrongTextBlockStyle}"
+                                       Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="16">
+                            <RadioButton x:Name="ContactYesRadio"
+                                         Content="{x:Bind L('fb.f.contactYes')}"
+                                         GroupName="CanContact"
+                                         Checked="Contact_Changed" />
+                            <RadioButton x:Name="ContactNoRadio"
+                                         Content="{x:Bind L('fb.f.contactNo')}"
+                                         GroupName="CanContact"
+                                         Checked="Contact_Changed" />
+                        </StackPanel>
+                        <TextBlock Text="{x:Bind L('fb.f.email')}"
+                                   Style="{StaticResource BodyStrongTextBlockStyle}"
+                                   Margin="0,4,0,0" />
+                        <TextBox x:Name="EmailBox"
+                                 PlaceholderText="{x:Bind L('fb.f.email')}"
+                                 MaxLength="100"
+                                 IsEnabled="False" />
+                    </StackPanel>
+                </StackPanel>
+
+                <StackPanel Grid.Row="2" Grid.ColumnSpan="2" Spacing="6">
+                    <TextBlock Text="{x:Bind L('fb.f.privacy')}"
+                               Style="{StaticResource HyCaptionStyle}"
+                               TextWrapping="Wrap"
+                               MaxLines="2"
+                               TextTrimming="CharacterEllipsis" />
+                    <HyperlinkButton Content="{x:Bind L('fb.f.privacyLink')}"
+                                     Padding="0"
+                                     Click="Privacy_Click" />
+                    <InfoBar x:Name="ResultInfo"
+                             IsOpen="False"
+                             IsClosable="True"
+                             Severity="Informational" />
+                    <Button x:Name="SubmitButton"
+                            Click="Submit_Click"
+                            Padding="28,8"
+                            HorizontalAlignment="Left"
+                            IsEnabled="False"
+                            Content="{x:Bind L('feedback.submit')}" />
+                </StackPanel>
+            </Grid>
+        </ScrollViewer>
+    </Grid>
+</Page>

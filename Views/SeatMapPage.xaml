@@ -1,0 +1,402 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="HensieyeQuant.Views.SeatMapPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:HensieyeQuant.Controls">
+
+    <Page.Transitions>
+        <TransitionCollection>
+            <NavigationThemeTransition>
+                <NavigationThemeTransition.DefaultNavigationTransitionInfo>
+                    <EntranceNavigationTransitionInfo />
+                </NavigationThemeTransition.DefaultNavigationTransitionInfo>
+            </NavigationThemeTransition>
+        </TransitionCollection>
+    </Page.Transitions>
+
+    <Grid x:Name="PageRoot" Padding="16" RowSpacing="10">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <TextBlock Grid.Row="0"
+                   Text="{x:Bind PageTitle}"
+                   Style="{StaticResource TitleTextBlockStyle}" />
+
+        <Grid x:Name="EditorRoot" Grid.Row="1" ColumnSpacing="10">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <Border x:Name="RosterBorder"
+                    Grid.Column="0"
+                    MinWidth="56"
+                    MaxWidth="160"
+                    Padding="0,2"
+                    BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+                    BorderThickness="0,0,1,0">
+                <ScrollViewer VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel x:Name="RosterPanel" Spacing="1" />
+                </ScrollViewer>
+            </Border>
+
+            <Grid Grid.Column="1" RowSpacing="8">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <Border Grid.Row="0"
+                        Padding="6,3"
+                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        CornerRadius="0">
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="StatusText"
+                                   VerticalAlignment="Center"
+                                   FontSize="12"
+                                   LineHeight="16"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                   TextWrapping="Wrap" />
+                        <StackPanel Grid.Column="1"
+                                    Orientation="Horizontal"
+                                    Spacing="6"
+                                    VerticalAlignment="Center">
+                            <StackPanel x:Name="GridSizePanel"
+                                        Orientation="Horizontal"
+                                        Spacing="4"
+                                        VerticalAlignment="Center">
+                                <TextBlock Text="{x:Bind RowsHeader}"
+                                           FontSize="11"
+                                           VerticalAlignment="Center"
+                                           Opacity="0.75" />
+                                <Button x:Name="RowsDecBtn"
+                                        Content="−"
+                                        Width="28"
+                                        MinHeight="28"
+                                        Padding="0"
+                                        Click="RowsDec_Click" />
+                                <TextBlock x:Name="RowsValueText"
+                                           Width="22"
+                                           TextAlignment="Center"
+                                           VerticalAlignment="Center"
+                                           FontSize="12" />
+                                <Button x:Name="RowsIncBtn"
+                                        Content="+"
+                                        Width="28"
+                                        MinHeight="28"
+                                        Padding="0"
+                                        Click="RowsInc_Click" />
+                                <TextBlock Text="{x:Bind ColsHeader}"
+                                           FontSize="11"
+                                           VerticalAlignment="Center"
+                                           Opacity="0.75"
+                                           Margin="4,0,0,0" />
+                                <Button x:Name="ColsDecBtn"
+                                        Content="−"
+                                        Width="28"
+                                        MinHeight="28"
+                                        Padding="0"
+                                        Click="ColsDec_Click" />
+                                <TextBlock x:Name="ColsValueText"
+                                           Width="22"
+                                           TextAlignment="Center"
+                                           VerticalAlignment="Center"
+                                           FontSize="12" />
+                                <Button x:Name="ColsIncBtn"
+                                        Content="+"
+                                        Width="28"
+                                        MinHeight="28"
+                                        Padding="0"
+                                        Click="ColsInc_Click" />
+                                <TextBlock x:Name="GridSummaryText"
+                                           FontSize="11"
+                                           VerticalAlignment="Center"
+                                           Opacity="0.65"
+                                           Margin="4,0,0,0" />
+                                <TextBlock Text="{x:Bind FacingHeader}"
+                                           FontSize="11"
+                                           VerticalAlignment="Center"
+                                           Opacity="0.75"
+                                           Margin="8,0,0,0" />
+                                <ComboBox x:Name="FacingCombo"
+                                          MinWidth="108"
+                                          MinHeight="28"
+                                          VerticalAlignment="Center"
+                                          SelectionChanged="FacingCombo_SelectionChanged" />
+                            </StackPanel>
+                            <StackPanel x:Name="Layout3DPanel"
+                                        Orientation="Horizontal"
+                                        Spacing="6"
+                                        Visibility="Collapsed"
+                                        VerticalAlignment="Center">
+                                <TextBlock Text="{x:Bind EditLayoutLabel}"
+                                           FontSize="11"
+                                           VerticalAlignment="Center"
+                                           Opacity="0.75" />
+                                <ToggleSwitch x:Name="EditLayoutToggle"
+                                              MinWidth="44"
+                                              Toggled="EditLayout_Toggled" />
+                                <Button x:Name="AddSeatBtn"
+                                        MinHeight="28"
+                                        Padding="8,4"
+                                        Style="{StaticResource AccentButtonStyle}"
+                                        Content="{x:Bind AddSeatLabel}"
+                                        Click="AddSeat_Click"
+                                        ToolTipService.ToolTip="{x:Bind AddSeatHint}" />
+                                <Button x:Name="RemoveSeatBtn"
+                                        MinHeight="28"
+                                        Padding="8,2"
+                                        Content="{x:Bind RemoveSeatLabel}"
+                                        Click="RemoveSeat_Click" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                <TextBlock Text="{x:Bind ScaleHeader}"
+                                           FontSize="11"
+                                           VerticalAlignment="Center"
+                                           Opacity="0.75" />
+                                <Slider x:Name="ScaleSlider"
+                                        Width="72"
+                                        Minimum="0.5"
+                                        Maximum="2"
+                                        StepFrequency="0.05"
+                                        ValueChanged="ScaleSlider_Changed" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal"
+                                        Spacing="4"
+                                        VerticalAlignment="Center">
+                                <TextBlock Text="{x:Bind View3DLabel}"
+                                           FontSize="11"
+                                           VerticalAlignment="Center"
+                                           Opacity="0.75" />
+                                <ToggleSwitch x:Name="View3DToggle"
+                                              MinWidth="44"
+                                              Toggled="View3D_Toggled" />
+                            </StackPanel>
+                            <Button Content="{x:Bind AutoFillLabel}"
+                                    Padding="8,2"
+                                    MinHeight="28"
+                                    Click="AutoFill_Click" />
+                            <Button Content="{x:Bind ClearAllLabel}"
+                                    Padding="8,2"
+                                    MinHeight="28"
+                                    Click="ClearAll_Click" />
+                            <Button x:Name="ExportSeatBtn"
+                                    Content="{x:Bind ExportSeatLabel}"
+                                    Padding="8,2"
+                                    MinHeight="28"
+                                    Click="ExportSeatBtn_Click">
+                                <Button.Flyout>
+                                    <Flyout Placement="Bottom">
+                                        <StackPanel x:Name="ExportFormatPanel"
+                                                    Spacing="4"
+                                                    MinWidth="300"
+                                                    MaxWidth="400" />
+                                    </Flyout>
+                                </Button.Flyout>
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <Grid Grid.Row="1">
+                <ScrollViewer x:Name="SeatScroll"
+                              HorizontalScrollBarVisibility="Auto"
+                              VerticalScrollBarVisibility="Auto"
+                              PointerWheelChanged="SeatScroll_PointerWheelChanged"
+                              SizeChanged="SeatScroll_SizeChanged">
+                    <Canvas x:Name="WorldCanvas">
+                        <StackPanel x:Name="SeatMapFrame">
+                            <Border x:Name="PanHandle"
+                                    Height="18"
+                                    Padding="8,0"
+                                    Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                                    BorderBrush="{ThemeResource AccentFillColorDefaultBrush}"
+                                    BorderThickness="0,0,0,2">
+                                <TextBlock Text="{x:Bind PanHint}"
+                                           FontSize="11"
+                                           VerticalAlignment="Center"
+                                           Opacity="0.85" />
+                            </Border>
+                            <Grid x:Name="SeatMapFrameBody">
+                                <Border x:Name="SeatMapChromeBorder"
+                                        Padding="2"
+                                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                        BorderThickness="1,0,1,1"
+                                        CornerRadius="0">
+                                    <Grid x:Name="SeatRotateHost" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                        <Grid x:Name="SeatLayoutGrid">
+                                            <Grid x:Name="SeatHost" Visibility="Collapsed" />
+                                        </Grid>
+                                    </Grid>
+                                </Border>
+                                <TextBlock x:Name="PodiumLabelText"
+                                           Text="{x:Bind PodiumLabel}"
+                                           HorizontalAlignment="Center"
+                                           FontSize="14"
+                                           Opacity="0.8" />
+                            </Grid>
+                        </StackPanel>
+                    </Canvas>
+                </ScrollViewer>
+                <controls:SeatMap3DView x:Name="SeatSceneView"
+                                         Visibility="Collapsed"
+                                         PointerMoved="SeatSceneView_PointerMoved" />
+
+                <StackPanel HorizontalAlignment="Right"
+                            VerticalAlignment="Bottom"
+                            Margin="10"
+                            Spacing="6"
+                            Canvas.ZIndex="4">
+                    <Border x:Name="ExcelPreviewHost"
+                            Visibility="Collapsed"
+                            Width="320"
+                            Padding="6"
+                            Background="{ThemeResource AcrylicBackgroundFillColorDefaultBrush}"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                            BorderThickness="1"
+                            CornerRadius="4">
+                        <Grid RowSpacing="4">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="200" />
+                            </Grid.RowDefinitions>
+                            <Grid Grid.Row="0" ColumnSpacing="6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="{x:Bind ExcelViewLabel}"
+                                           FontSize="11"
+                                           FontWeight="SemiBold"
+                                           VerticalAlignment="Center"
+                                           Opacity="0.85" />
+                                <Button x:Name="ExcelExpandBtn"
+                                        Grid.Column="1"
+                                        MinWidth="32"
+                                        MinHeight="28"
+                                        Padding="6,2"
+                                        ToolTipService.ToolTip="{x:Bind ExcelExpandLabel}"
+                                        Click="ExcelExpandBtn_Click">
+                                    <SymbolIcon Symbol="ZoomIn" />
+                                </Button>
+                            </Grid>
+                            <Viewbox Grid.Row="1"
+                                     Stretch="Uniform"
+                                     HorizontalAlignment="Stretch"
+                                     VerticalAlignment="Stretch">
+                                <Grid x:Name="ExcelPreviewRotateHost"
+                                      HorizontalAlignment="Center"
+                                      VerticalAlignment="Center">
+                                    <Grid x:Name="ExcelPreviewGrid" />
+                                </Grid>
+                            </Viewbox>
+                        </Grid>
+                    </Border>
+                    <ToggleButton x:Name="ExcelViewToggle"
+                                  MinHeight="28"
+                                  Padding="10,4"
+                                  Content="{x:Bind ExcelViewLabel}"
+                                  Checked="ExcelViewToggle_Changed"
+                                  Unchecked="ExcelViewToggle_Changed" />
+                </StackPanel>
+                </Grid>
+            </Grid>
+        </Grid>
+
+        <Canvas x:Name="DragOverlay"
+                Grid.RowSpan="2"
+                Visibility="Collapsed"
+                IsHitTestVisible="False" />
+
+        <Grid x:Name="ExcelExpandedOverlay"
+              Grid.RowSpan="2"
+              Visibility="Collapsed"
+              Background="#66000000"
+              PointerPressed="ExcelExpandedOverlay_Backdrop">
+            <Border HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    MaxWidth="920"
+                    MaxHeight="640"
+                    MinWidth="280"
+                    MinHeight="200"
+                    Margin="24"
+                    Padding="12"
+                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    CornerRadius="6">
+                <Grid RowSpacing="8">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="{x:Bind ExcelViewLabel}"
+                                   FontSize="14"
+                                   FontWeight="SemiBold"
+                                   VerticalAlignment="Center" />
+                        <Button Grid.Column="1"
+                                MinWidth="36"
+                                MinHeight="32"
+                                Padding="8,4"
+                                ToolTipService.ToolTip="{x:Bind ExcelCollapseLabel}"
+                                Click="ExcelCollapseBtn_Click">
+                            <SymbolIcon Symbol="Cancel" />
+                        </Button>
+                    </Grid>
+                    <Viewbox Grid.Row="1"
+                             Stretch="Uniform"
+                             MaxHeight="560"
+                             HorizontalAlignment="Center"
+                             VerticalAlignment="Center">
+                        <Grid x:Name="ExcelExpandedRotateHost"
+                              HorizontalAlignment="Center"
+                              VerticalAlignment="Center">
+                            <Grid x:Name="ExcelExpandedGrid" />
+                        </Grid>
+                    </Viewbox>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <Canvas x:Name="InfoOverlay"
+                Grid.RowSpan="2"
+                IsHitTestVisible="False">
+            <Border x:Name="StudentInfoCard"
+                    Padding="10,8"
+                    MaxWidth="320"
+                    Visibility="Collapsed"
+                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    CornerRadius="0"
+                    RenderTransformOrigin="0.5,0.5">
+                <Border.Transitions>
+                    <TransitionCollection>
+                        <PopupThemeTransition />
+                    </TransitionCollection>
+                </Border.Transitions>
+                <Border.RenderTransform>
+                    <ScaleTransform ScaleX="1" ScaleY="1" />
+                </Border.RenderTransform>
+                <StackPanel x:Name="StudentInfoPanel" Spacing="2" />
+            </Border>
+        </Canvas>
+    </Grid>
+</Page>
+

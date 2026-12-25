@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  快捷工具 · 快速点名（★ 2026-12-04）
+  ★ 名单**不再让用户填**：直接读软件里当前打开的班级表格（SheetSession.Sheet），
+    学号 + 姓名自己列出来。
+  ★ 与主程序里的"抽卡 / 惩罚抽取"仍然无关：这里只是随机挑一个名字看看，
+    不改分数、不写日志、不动表格内容。
+  ★ 全部原生控件；结果区靠 EntranceThemeTransition 播系统自带的进入动画。
+-->
+<Window
+    x:Class="HensieyeQuant.Views.QuickRollWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <Grid Padding="20,16,20,16"
+          RowSpacing="10"
+          Background="{ThemeResource SolidBackgroundFillColorBaseBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <StackPanel Grid.Row="0" Spacing="2">
+            <TextBlock Text="快速点名"
+                       Style="{StaticResource SubtitleTextBlockStyle}" />
+            <TextBlock Text="名单直接取自软件里当前打开的班级表格，不用再导入"
+                       Style="{StaticResource CaptionTextBlockStyle}"
+                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                       TextWrapping="Wrap" />
+        </StackPanel>
+
+        <!-- 名单来源 + 预览：只读，用户不用也不能在这里改 -->
+        <StackPanel Grid.Row="1" Spacing="6">
+            <TextBlock x:Name="SourceText"
+                       Style="{StaticResource BodyStrongTextBlockStyle}"
+                       TextWrapping="Wrap" />
+
+            <ListView x:Name="NameList"
+                      MaxHeight="92"
+                      SelectionMode="None"
+                      IsItemClickEnabled="False"
+                      CornerRadius="4"
+                      BorderThickness="1"
+                      BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" />
+        </StackPanel>
+
+        <Border Grid.Row="2"
+                CornerRadius="8"
+                Padding="12"
+                BorderThickness="1"
+                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
+            <Grid x:Name="ResultHost">
+                <Grid.ChildrenTransitions>
+                    <TransitionCollection>
+                        <EntranceThemeTransition FromVerticalOffset="16"
+                                                 IsStaggeringEnabled="False" />
+                    </TransitionCollection>
+                </Grid.ChildrenTransitions>
+
+                <TextBlock x:Name="ResultText"
+                           Text="—"
+                           FontSize="34"
+                           FontWeight="SemiBold"
+                           TextAlignment="Center"
+                           TextWrapping="Wrap"
+                           HorizontalAlignment="Center"
+                           VerticalAlignment="Center" />
+            </Grid>
+        </Border>
+
+        <StackPanel Grid.Row="3" Spacing="6">
+            <TextBlock x:Name="HintText"
+                       Style="{StaticResource CaptionTextBlockStyle}"
+                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                       TextWrapping="Wrap" />
+
+            <Button x:Name="StartButton"
+                    Content="开始点名"
+                    HorizontalAlignment="Stretch"
+                    Style="{StaticResource AccentButtonStyle}"
+                    Click="Start_Click" />
+        </StackPanel>
+    </Grid>
+</Window>

@@ -1,0 +1,216 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+    <RootNamespace>HensieyeQuant</RootNamespace>
+    <AssemblyName>HensieyeQuant</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- 应用图标（exe 图标，资源管理器 / 任务栏 / 任务管理器都会用） -->
+    <ApplicationIcon>assets\Q.ico</ApplicationIcon>
+
+    <!-- ★ 编译产物里那几个"公司 / 版权 / 产品名"字段。
+         在哪能看到：资源管理器右键 exe → 属性 → 详细信息（任务栏悬停、任务管理器里也取这几个值）。
+         ★ 为什么要显式写：.NET SDK 的默认做法是把**程序集名**原样填进去，
+           所以之前这四项是 公司=HensieyeQuant、产品=HensieyeQuant、文件说明=HensieyeQuant、
+           版权=空 —— 一条品牌信息都没有。
+         ★ 只改这几个只读元数据，**不动 AssemblyName**：exe 文件名、注册表启动项、
+           数据目录、托盘图标路径都跟着它走，改它会牵动一大串东西。 -->
+    <!-- ★★ 版本号：软件更新全靠它。
+         发新版时**必须**改这里，否则用户收不到更新（服务器清单里的版本要比它新）。
+         界面上显示、与清单比对，读的都是它（见 Services/AppVersion.cs）。
+         ★★ 2026-12 按用户要求：移除全窗口 3D 六边形背景，改为纯色背景。 -->
+    <!-- 必须是纯数字 SemVer（x.y.z），带中文/括号会导致 NETSDK1018，安装程序脚本也只认数字版本 -->
+    <Version>0.0.7</Version>
+    <InformationalVersion>0.0.7（Gemini Shell）</InformationalVersion>
+
+    <Company>Hensieye</Company>
+    <Authors>Hensieye</Authors>
+    <Product>HSQuantBasic</Product>
+    <Copyright>© 2026 Hensieye</Copyright>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <!-- ★ "文件说明"那一栏（任务栏悬停、资源管理器详细信息里显示的）由 AssemblyTitle 决定，
+         FileDescription 这个名字 SDK 不认 —— 两者都写上：Title 是真正生效的那个，
+         FileDescription 留给以后换工具链时备用。 -->
+    <AssemblyTitle>Hensieye</AssemblyTitle>
+    <FileDescription>Hensieye</FileDescription>
+    <Platforms>x64</Platforms>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <UseWinUI>true</UseWinUI>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+
+    <!-- 非打包（unpackaged）运行：编译完直接双击 exe，不需要 MSIX 安装包 -->
+    <WindowsPackageType>None</WindowsPackageType>
+
+    <!-- 程序入口自己实现（见 Program.cs）：关掉 WinUI 自动生成的那个 Main。
+         默认那个入口什么都来不及说 —— WinUI 3 在系统太旧 / 环境不对的机器上
+         会在"还没到我们的代码"时就崩掉，用户看到的是"双击毫无反应"（既不弹错、也没日志）。
+         换成自己的入口之后，系统版本检查与整个启动过程的兜底都能放在最前面。 -->
+    <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
+    <!-- 把 Windows App SDK 运行时一起带上，用户电脑上无需另外安装 -->
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <!-- ★★ .NET 运行时也一起带上（2026-10 按用户要求"自带运行时"）：
+         原来这里是 false（框架依赖）—— 那种包只有几十 MB，但要求目标机器上
+         装着 .NET 8 以上（安装程序会自动装，RollForward 还能让"只有 .NET 9/10"的机器也跑）。
+         问题在于**更新那条路**：用户机器上的软件是自己下载 zip 覆盖自己的，
+         那条路不会装运行时 —— 万一那台机器上一开始就没有 .NET（手动解压 zip、
+         或者换过机器），软件就再也起不来了。
+         现在带上运行时：解压即跑、更新即跑，**完全不依赖机器上装了什么**，
+         代价是包大一些（约 +60~80 MB，压缩后更小）。
+         ★ 自带运行时之后 RollForward 其实用不上了（进程用的是包里这一份），
+           这里留着只是"万一哪天改回框架依赖"时的保险。 -->
+    <SelfContained>true</SelfContained>
+    <RollForward>LatestMajor</RollForward>
+    <!-- 图标文件需要在运行时也能按路径读到（窗口图标 / 托盘图标都要用文件路径加载） -->
+    <PublishSingleFile>false</PublishSingleFile>
+
+    <!-- ★★ 2026-11-27 按用户要求：编译产物**统一**落在 bin\$(Configuration)\... —— 即
+         bin\Debug\net8.0-windows10.0.19041.0\win-x64\ 与
+         bin\Release\net8.0-windows10.0.19041.0\win-x64\。
+         ★ 为什么要显式写：Platform 默认是 AnyCPU，而 VS / msbuild 传 Platform=x64 时，
+           MSBuild 自己会把产物分到 bin\x64\Debug\... —— 于是同一份代码有**两个**输出目录，
+           用户双击运行的那份经常不是刚编出来的那份（"改了没生效"就是这么来的）。
+         ★ 直接覆盖 OutputPath（BaseOutputPath 不够 —— MSBuild 的公共 props 会先按 Platform
+           把它算成 bin\x64\，再改 BaseOutputPath 已经晚了）；TFM / RID 仍由 SDK 照常追加；
+           Debug / Release 仍然各归各的目录，互不覆盖。 -->
+    <OutputPath>bin\$(Configuration)\</OutputPath>
+
+    <!-- 增量编译：Roslyn 共享编译 + MSBuild 快速 up-to-date（只重编改动过的文件） -->
+    <UseSharedCompilation>true</UseSharedCompilation>
+    <EnableFastUpToDateCheck>true</EnableFastUpToDateCheck>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Windows App SDK：WinUI 3
+         如果 restore 报"找不到该版本"，把版本号换成 1.8.* 再试 -->
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.8.260804001" />
+
+    <!-- 不要再手动引用 Microsoft.Windows.SDK.BuildTools！
+         它是 WindowsAppSDK 的传递依赖，手动钉版本会触发 NU1605 包降级错误。
+         让 NuGet 自动解析即可。 -->
+
+    <!-- 同样不要引入 H.NotifyIcon.WinUI：
+         它的最新稳定版 2.4.1 只提供 net10.0 依赖组，本工程是 net8.0 装不上；
+         而能装的最高版本是 2.3.2。托盘图标已用纯 Win32 自己实现
+         （Services/TrayIcon.cs），零第三方依赖，也就不会有版本冲突。 -->
+
+    <!-- DPAPI：把登录令牌用当前 Windows 用户的凭据加密后落盘。
+         .NET 8 的 BCL 里没有 ProtectedData，必须显式引这个包
+         （见 Services/SessionStore.cs）。 -->
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" />
+    <PackageReference Include="TinyPinyin.Net" Version="1.0.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- 应用图标与原生 C++ 宿主 -->
+    <None Remove="assets\Q.ico" />
+    <Content Include="assets\Q.ico" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="native-bin\HensieyeNative.dll" CopyToOutputDirectory="PreserveNewest" Condition="Exists('native-bin\HensieyeNative.dll')" Link="HensieyeNative.dll" />
+
+    <!-- 悬浮窗（托盘展开窗口）里六枚条目的图标：必须随程序输出，
+         否则运行时按绝对路径加载会找不到（Views/TrayMenuWindow 按 AppContext.BaseDirectory 取）。
+         ★ update.ico 是"检查更新"那一条用的（2026-10 从原生符号图标换成这枚 ico）：
+           它原先不在这个清单里，所以运行时按路径读会读不到 —— 加图标时**必须同步加在这里**。 -->
+    <None Remove="assets\screen.ico" />
+    <None Remove="assets\generate.ico" />
+    <None Remove="assets\time.ico" />
+    <None Remove="assets\location.ico" />
+    <None Remove="assets\out.ico" />
+    <None Remove="assets\update.ico" />
+    <Content Include="assets\screen.ico" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="assets\generate.ico" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="assets\time.ico" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="assets\location.ico" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="assets\out.ico" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="assets\update.ico" CopyToOutputDirectory="PreserveNewest" />
+
+    <!-- 班级周报对话里 DeepSeek 的头像（Views/ClassQuantPage 按绝对路径取）。
+         同样必须随程序输出，否则运行时找不到图标，只能退回 "DS" 方块。 -->
+    <None Remove="assets\deepseek.ico" />
+    <Content Include="assets\deepseek.ico" CopyToOutputDirectory="PreserveNewest" />
+
+    <!-- 加载动图、惩罚视频与学生端 Logo -->
+    <None Remove="assets\icons.gif" />
+    <Content Include="assets\icons.gif" CopyToOutputDirectory="PreserveNewest" />
+
+    <!-- 惩罚抽取「GG」全屏视频（Views/PunishDrawPage → MainWindow.PlayGgVideo） -->
+    <None Remove="assets\star.mp4" />
+    <Content Include="assets\star.mp4" CopyToOutputDirectory="PreserveNewest" />
+
+    <!-- 软件加载时正中间那张大图（Views/LoadingIcon 按绝对路径取）。
+         平时用的是服务器上那张（拉到本机缓存），这份是**断网兜底**：
+         服务器连不上时至少还有同一张图在动，而不是一块空白。 -->
+    <None Remove="assets\black-rainbow-cat.gif" />
+    <Content Include="assets\black-rainbow-cat.gif" CopyToOutputDirectory="PreserveNewest" />
+
+    <!-- 学生端"老师加减分"通知窗左侧那张动图（Views/ScoreToastWindow 按绝对路径取）。
+         平时用的是服务器上那张（拉到本机缓存），这份是**断网兜底**： -->
+    <None Remove="assets\Flirting-Dog.gif" />
+    <Content Include="assets\Flirting-Dog.gif" CopyToOutputDirectory="PreserveNewest" />
+
+    <!-- 学生端消息页左侧 logo（Views/StudentHubPage） -->
+    <None Remove="assets\logo.png" />
+    <Content Include="assets\logo.png" CopyToOutputDirectory="PreserveNewest" />
+
+  </ItemGroup>
+
+  <!-- ============================================================
+       ★ 发布时把「编译后的 XAML」与「资源索引」一起带上
+
+       未打包（WindowsPackageType=None）的 WinUI 3 项目，dotnet publish
+       不会自动复制这些文件：
+
+           App.xbf / MainWindow.xbf / Views\*.xbf / Theme\*.xbf   ← 编译后的 XAML
+           HensieyeQuant.pri                                      ← 资源索引
+
+       缺了它们的后果不是"少点功能"，而是**软件根本起不来**：
+         双击无反应，或者 crash.log 里
+           Microsoft.UI.Xaml.Markup.XamlParseException: XAML parsing failed
+           at MainWindow.InitializeComponent()
+       而 bin\<配置>\<框架>\<RID>\ 下的这些文件是齐的，于是会出现
+       "从 bin 目录运行正常、从 publish 目录运行崩溃"这种迷惑现象。
+
+       这里在 Publish 之后按相对路径补进 publish 目录，
+       保证以后每次发布出来的目录都能直接双击运行。
+       ============================================================ -->
+  <Target Name="CopyCompiledXamlToPublish" AfterTargets="Publish">
+    <ItemGroup>
+      <!-- ★ 必须排除 publish 目录自己：它是 TargetDir 的子目录，
+           否则通配符会把它自己扫进来，变成"自己拷自己"而报 MSB3030。 -->
+      <_HyCompiledXaml Include="$(TargetDir)**\*.xbf" Exclude="$(PublishDir)**" />
+      <_HyCompiledXaml Include="$(TargetDir)**\*.pri" Exclude="$(PublishDir)**" />
+      <_HyCompiledXaml Include="$(TargetDir)**\*.xaml" Exclude="$(PublishDir)**" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_HyCompiledXaml)" DestinationFiles="@(_HyCompiledXaml->'$(PublishDir)%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="false" />
+  </Target>
+
+  <!-- ============================================================
+       ★ 界面语言词条：Strings\*.json 随程序输出到 Strings\ 目录。
+
+         · 用 PreserveNewest：json 改了重新编译就覆盖过去，没改就不重复拷贝。
+         · 不编译进 exe：审校译文时可以直接编辑程序目录下的
+           Strings\en-US.json（改完重开软件即可生效），不必重新编译。
+         · 词条的 key 与取词方式见 Services\Loc.cs。
+       ============================================================ -->
+  <ItemGroup>
+    <Content Include="Strings\*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- 清理旧版残留的 Whisper 模型（语音功能已移除） -->
+  <Target Name="BuildHensieyeNative" BeforeTargets="Build" Condition="'$(HySkipNative)' != 'true'">
+    <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\tools\build_native.ps1&quot;" IgnoreExitCode="true" />
+  </Target>
+
+  <Target Name="DropStaleVoiceModel" BeforeTargets="Build;Publish">
+    <ItemGroup>
+      <_HyStaleVoiceModel Include="$(TargetDir)models\ggml-small.bin;$(TargetDir)models\ggml-small-q5_1.bin" />
+    </ItemGroup>
+    <Delete Files="@(_HyStaleVoiceModel)" ContinueOnError="true" />
+  </Target>
+
+</Project>

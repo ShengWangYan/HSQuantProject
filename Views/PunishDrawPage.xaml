@@ -1,0 +1,240 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  抽取（学生端）
+
+  ★ 底部三个按钮固定不动，点哪个上方就显示哪个抽取界面（抽卡 / 转盘 / GG）。
+  ★ 抽卡 / 转盘：同一颗主按钮 —— 空闲「抽卡/抽」，进行中变成「停止」。
+-->
+<Page
+    x:Class="HensieyeQuant.Views.PunishDrawPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:views="using:HensieyeQuant.Views">
+
+    <Grid Padding="24">
+        <!-- ★★ 2026-12-04 按用户要求：去掉"先选模式"那一屏，改成**底部按钮固定**的
+             tab 结构 —— 下方三个按钮位置不动，点哪个上方就显示哪个抽奖界面。 -->
+        <Grid RowSpacing="12">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <TextBlock Grid.Row="0"
+                       Text="{x:Bind L('punish.title')}"
+                       Style="{StaticResource TitleTextBlockStyle}"
+                       HorizontalAlignment="Center" />
+
+            <Grid Grid.Row="1">
+
+                <!-- 抽卡（原「开箱」） -->
+                <Grid x:Name="DrawPanel"
+                      Visibility="Collapsed"
+                      RenderTransformOrigin="0.5,0.5">
+                    <Grid.RenderTransform>
+                        <CompositeTransform x:Name="DrawPanelMotion" />
+                    </Grid.RenderTransform>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <Grid x:Name="ReelHost"
+                          Grid.Row="0"
+                          Height="150"
+                          VerticalAlignment="Center"
+                          SizeChanged="ReelHost_SizeChanged">
+                        <Grid.Clip>
+                            <RectangleGeometry x:Name="ReelClip" />
+                        </Grid.Clip>
+
+                        <Canvas x:Name="ReelCanvas" Height="150">
+                            <Canvas.RenderTransform>
+                                <TranslateTransform x:Name="ReelShift" />
+                            </Canvas.RenderTransform>
+                        </Canvas>
+
+                        <Rectangle Width="3"
+                                   Height="140"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center"
+                                   Fill="{ThemeResource AccentFillColorDefaultBrush}" />
+
+                        <Path Data="M0,0 L14,0 L7,10 Z"
+                              Fill="{ThemeResource AccentFillColorDefaultBrush}"
+                              HorizontalAlignment="Center"
+                              VerticalAlignment="Top" />
+
+                        <Path Data="M0,10 L14,10 L7,0 Z"
+                              Fill="{ThemeResource AccentFillColorDefaultBrush}"
+                              HorizontalAlignment="Center"
+                              VerticalAlignment="Bottom" />
+                    </Grid>
+
+                    <!-- ★★ 2026-12-04：底部三个按钮改成固定 tab 后，这里不再需要「返回」，
+                         只留主按钮（空闲「抽卡」/ 进行中「停止」）。 -->
+                    <Button x:Name="DrawButton"
+                            Grid.Row="1"
+                            Style="{StaticResource AccentButtonStyle}"
+                            MinWidth="240"
+                            HorizontalAlignment="Center"
+                            Margin="0,8,0,0"
+                            Click="Draw_Click" />
+                </Grid>
+
+                <!-- GG -->
+                <Grid x:Name="GgPanel"
+                      Visibility="Collapsed"
+                      RenderTransformOrigin="0.5,0.5">
+                    <Grid.RenderTransform>
+                        <CompositeTransform x:Name="GgPanelMotion" />
+                    </Grid.RenderTransform>
+                    <Button x:Name="GgButton"
+                            Style="{StaticResource AccentButtonStyle}"
+                            MinWidth="240"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            Click="Gg_Click" />
+                </Grid>
+
+                <!-- 转盘 -->
+                <Grid x:Name="WheelPanel"
+                      Visibility="Collapsed"
+                      RenderTransformOrigin="0.5,0.5">
+                    <Grid.RenderTransform>
+                        <CompositeTransform x:Name="WheelPanelMotion" />
+                    </Grid.RenderTransform>
+                    <Grid Width="440" Height="440"
+                          HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <TextBlock x:Name="WheelEmpty"
+                                   Visibility="Collapsed"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Top"
+                                   Margin="0,-28,0,0" />
+
+                        <Canvas x:Name="WheelCanvas"
+                                Width="420" Height="420"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center">
+                            <Canvas.RenderTransform>
+                                <RotateTransform x:Name="WheelRotate" CenterX="210" CenterY="210" />
+                            </Canvas.RenderTransform>
+                        </Canvas>
+
+                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Top"
+                                    Margin="0,-6,0,0" Spacing="0">
+                            <Path Data="M0,0 L26,0 L13,22 Z"
+                                  Fill="{ThemeResource AccentFillColorDefaultBrush}" />
+                            <Ellipse Width="10" Height="10"
+                                     HorizontalAlignment="Center"
+                                     Margin="0,-4,0,0"
+                                     Fill="{ThemeResource AccentFillColorDefaultBrush}" />
+                        </StackPanel>
+
+                        <Button x:Name="SpinButton"
+                                Style="{StaticResource AccentButtonStyle}"
+                                Width="88" Height="88"
+                                CornerRadius="44"
+                                Padding="0"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                Click="Spin_Click" />
+                    </Grid>
+                </Grid>
+
+                <!-- 结果白板 -->
+                <Grid x:Name="ResultOverlay" Visibility="Collapsed" Background="Transparent">
+                    <Grid MaxWidth="960" Margin="16"
+                          HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <TextBlock x:Name="ResultCaption"
+                                   Grid.Row="0"
+                                   Style="{StaticResource SubtitleTextBlockStyle}"
+                                   Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                   TextAlignment="Center"
+                                   TextWrapping="Wrap"
+                                   Margin="0,0,0,12" />
+
+                        <Border Grid.Row="1"
+                                CornerRadius="6"
+                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                BorderThickness="1"
+                                HorizontalAlignment="Center">
+                            <views:PunishCardView x:Name="ResultBoard"
+                                                  Width="800" Height="450" />
+                        </Border>
+
+                        <Grid Grid.Row="2" Margin="0,12,0,0" MinHeight="40">
+                            <Button x:Name="AgainButton"
+                                    Content="{x:Bind L('punish.again')}"
+                                    Style="{StaticResource AccentButtonStyle}"
+                                    HorizontalAlignment="Left"
+                                    Click="Again_Click" />
+                            <Button x:Name="DiscardButton"
+                                    Content="{x:Bind L('punish.cancelDraw')}"
+                                    HorizontalAlignment="Right"
+                                    Click="Discard_Click" />
+                        </Grid>
+                    </Grid>
+                </Grid>
+
+            </Grid>
+
+            <!-- ★★ 2026-12-04 按用户要求：三个按钮固定在**工具栏上方**、排列整齐；
+                 点哪个，上方就显示哪个抽奖界面（见 Mode_Click / EnterMode）。
+                 图标全用系统 SymbolIcon（原生图标，不依赖任何图片资源）。 -->
+            <StackPanel Grid.Row="2" Spacing="8">
+                <TextBlock x:Name="StatusText"
+                           Style="{StaticResource CaptionTextBlockStyle}"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                           TextAlignment="Center"
+                           TextWrapping="Wrap"
+                           HorizontalAlignment="Center"
+                           MaxWidth="640" />
+
+                <StackPanel Orientation="Horizontal"
+                            Spacing="12"
+                            HorizontalAlignment="Center">
+                    <Button x:Name="PickDrawButton"
+                            Tag="draw"
+                            MinWidth="150"
+                            Padding="18,10"
+                            Click="Mode_Click">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <SymbolIcon Symbol="Shop" />
+                            <TextBlock Text="{x:Bind L('punish.modeDraw')}" />
+                        </StackPanel>
+                    </Button>
+
+                    <Button x:Name="PickWheelButton"
+                            Tag="wheel"
+                            MinWidth="150"
+                            Padding="18,10"
+                            Click="Mode_Click">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <SymbolIcon Symbol="Refresh" />
+                            <TextBlock Text="{x:Bind L('punish.modeWheel')}" />
+                        </StackPanel>
+                    </Button>
+
+                    <Button x:Name="PickGgButton"
+                            Tag="gg"
+                            MinWidth="150"
+                            Padding="18,10"
+                            Click="Mode_Click">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <SymbolIcon Symbol="Play" />
+                            <TextBlock Text="{x:Bind L('punish.modeGg')}" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </StackPanel>
+        </Grid>
+    </Grid>
+</Page>

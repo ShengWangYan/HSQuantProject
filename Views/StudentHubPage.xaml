@@ -1,0 +1,509 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="HensieyeQuant.Views.StudentHubPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:core="using:HensieyeQuant.Core"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d">
+
+    <!-- ============================================================================
+        学生端首页（上下布局：上方内容 + 底栏入口）
+         ============================================================================
+         ★ 底栏横向：头像 + 圆形入口（消息 / 数据 / 量化表 / 抽奖 / 设置 / 反馈）。
+         ★ 上方内容区：点底栏哪一项，这里换成对应内容（消息 / 班级数据 / HostFrame 内嵌页）。
+         ★ 尺寸按 1920×1080 基准，运行时 UiScale 放大（见 ApplyAdaptive）。
+         ============================================================================ -->
+    <Grid Background="{ThemeResource SolidBackgroundFillColorBaseBrush}">
+        <Grid.Resources>
+            <!-- 底栏圆形按钮：无悬停预选底色；当前页由 SetActiveNav 标出 -->
+            <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="Transparent" />
+            <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#33FFFFFF" />
+            <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="Transparent" />
+            <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="Transparent" />
+            <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="Transparent" />
+        </Grid.Resources>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" MinHeight="0" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- ==================================================================
+             底栏：头像 + 圆形入口（蓝色渐变浮动条）
+             ★ 2026-12-04 按用户要求：底栏改成**蓝色渐变的浮动条** ——
+               左右留边 + 底部留缝 + 胶囊圆角 + 投影，视觉上是一条"浮"在
+               页面下沿的蓝条，而不再是贴边的一整块。
+             ★ 渐变用对角（左上浅蓝 → 右下深蓝），图标统一改用白色，
+               在深蓝端也能看清；激活项的底色由代码换成半透明白（见 SetActiveNav）。
+             ================================================================== -->
+        <Border x:Name="FuncBar"
+                Grid.Row="1"
+                Height="48"
+                Margin="16,0,16,12"
+                CornerRadius="24"
+                BorderThickness="1"
+                BorderBrush="#33FFFFFF"
+                Translation="0,0,20">
+            <Border.Shadow>
+                <ThemeShadow />
+            </Border.Shadow>
+            <Border.Background>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                    <GradientStop Color="#FF5AA7FF" Offset="0" />
+                    <GradientStop Color="#FF2D6DF6" Offset="0.5" />
+                    <GradientStop Color="#FF1746C8" Offset="1" />
+                </LinearGradientBrush>
+            </Border.Background>
+            <Grid Padding="10,0">
+                <!-- 左：头像 + 名字 → 个人中心
+                     ★ 2026-12-04 按用户要求：头像右边显示当前登录用户的名字
+                       （蓝底上用白字；太长就省略号，不挤中间那组圆按钮）。 -->
+                <StackPanel HorizontalAlignment="Left"
+                            Orientation="Horizontal"
+                            Spacing="8"
+                            VerticalAlignment="Center">
+                    <Button x:Name="AvatarButton"
+                            HorizontalAlignment="Left"
+                            VerticalAlignment="Center"
+                            Width="36" Height="36"
+                            Padding="0"
+                            CornerRadius="18"
+                            Click="Avatar_Click"
+                            Background="Transparent"
+                            BorderThickness="1"
+                            BorderBrush="Transparent"
+                            ToolTipService.ToolTip="{x:Bind L('nav.profile')}">
+                        <PersonPicture x:Name="HubAvatar"
+                                       Width="36"
+                                       Height="36" />
+                    </Button>
+
+                    <TextBlock x:Name="HubUserName"
+                               VerticalAlignment="Center"
+                               FontSize="14"
+                               FontWeight="SemiBold"
+                               Foreground="White"
+                               MaxWidth="140"
+                               TextTrimming="CharacterEllipsis"
+                               IsHitTestVisible="False" />
+                </StackPanel>
+
+                <!-- 中：功能入口（纯图标圆按钮） -->
+                <StackPanel x:Name="NavGroup"
+                            Orientation="Horizontal"
+                            Spacing="8"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center">
+
+                    <Button x:Name="NavMessages"
+                            Tag="messages"
+                            Click="Nav_Click"
+                            Width="36" Height="36"
+                            Padding="0"
+                            CornerRadius="18"
+                            Background="Transparent"
+                            BorderThickness="1"
+                            BorderBrush="Transparent"
+                            ToolTipService.ToolTip="{x:Bind L('nav.messages')}">
+                        <FontIcon x:Name="NavMessagesIcon" Glyph="&#xE8BD;" FontSize="14" Foreground="White" />
+                    </Button>
+
+                    <!-- ★★ 2026-12-04 按用户要求：把「缘由记录」「每日整理」两个入口
+                         从表格上方的工具条搬到这条底栏 —— 表格页里不再重复摆按钮。
+                         点开后在 HostFrame 里整页显示，左上角的返回回到原那一屏（见 ShowPage）。 -->
+                    <Button x:Name="NavReasons"
+                            Tag="reasons"
+                            Click="Nav_Click"
+                            Width="36" Height="36"
+                            Padding="0"
+                            CornerRadius="18"
+                            Background="Transparent"
+                            BorderThickness="1"
+                            BorderBrush="Transparent"
+                            ToolTipService.ToolTip="{x:Bind L('sheet.reasons')}">
+                        <FontIcon x:Name="NavReasonsIcon" Glyph="&#xE8FD;" FontSize="14" Foreground="White" />
+                    </Button>
+
+                    <Button x:Name="NavDaily"
+                            Tag="daily"
+                            Click="Nav_Click"
+                            Width="36" Height="36"
+                            Padding="0"
+                            CornerRadius="18"
+                            Background="Transparent"
+                            BorderThickness="1"
+                            BorderBrush="Transparent"
+                            ToolTipService.ToolTip="{x:Bind L('sheet.daily')}">
+                        <FontIcon x:Name="NavDailyIcon" Glyph="&#xE787;" FontSize="14" Foreground="White" />
+                    </Button>
+
+                    <Button x:Name="NavData"
+                            Tag="data"
+                            Click="Nav_Click"
+                            Width="36" Height="36"
+                            Padding="0"
+                            CornerRadius="18"
+                            Background="Transparent"
+                            BorderThickness="1"
+                            BorderBrush="Transparent"
+                            ToolTipService.ToolTip="{x:Bind L('hub.data')}">
+                        <FontIcon x:Name="NavDataIcon" Glyph="&#xE8A9;" FontSize="14" Foreground="White" />
+                    </Button>
+
+                    <Button x:Name="NavSheets"
+                            Tag="sheets"
+                            Click="Nav_Click"
+                            Width="36" Height="36"
+                            Padding="0"
+                            CornerRadius="18"
+                            Background="Transparent"
+                            BorderThickness="1"
+                            BorderBrush="Transparent"
+                            ToolTipService.ToolTip="{x:Bind L('nav.sheets')}">
+                        <FontIcon x:Name="NavSheetsIcon" Glyph="&#xE7C3;" FontSize="14" Foreground="White" />
+                    </Button>
+
+                    <Button x:Name="NavPunish"
+                            Tag="punish"
+                            Click="Nav_Click"
+                            Width="36" Height="36"
+                            Padding="0"
+                            CornerRadius="18"
+                            Background="Transparent"
+                            BorderThickness="1"
+                            BorderBrush="Transparent"
+                            ToolTipService.ToolTip="{x:Bind L('nav.punish')}">
+                        <FontIcon x:Name="NavPunishIcon" Glyph="&#xE7BA;" FontSize="14" Foreground="White" />
+                    </Button>
+
+                    <Button x:Name="NavSettings"
+                            Tag="settings"
+                            Click="Nav_Click"
+                            Width="36" Height="36"
+                            Padding="0"
+                            CornerRadius="18"
+                            Background="Transparent"
+                            BorderThickness="1"
+                            BorderBrush="Transparent"
+                            ToolTipService.ToolTip="{x:Bind L('nav.settings')}">
+                        <FontIcon x:Name="NavSettingsIcon" Glyph="&#xE713;" FontSize="14" Foreground="White" />
+                    </Button>
+                </StackPanel>
+
+                <!-- 右：反馈 -->
+                <Button x:Name="HubFeedbackButton"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Center"
+                        Click="Feedback_Click"
+                        Width="36" Height="36"
+                        Padding="0"
+                        CornerRadius="18"
+                        Background="Transparent"
+                        BorderThickness="1"
+                        BorderBrush="Transparent"
+                        ToolTipService.ToolTip="{x:Bind L('feedback.hint')}">
+                    <FontIcon x:Name="HubFeedbackIcon" Glyph="&#xE90A;" FontSize="14" Foreground="White" />
+                </Button>
+            </Grid>
+        </Border>
+
+        <!-- 反馈提示：底栏上方靠右 -->
+        <Border x:Name="HubFeedbackTip"
+                Grid.Row="0"
+                Canvas.ZIndex="30"
+                HorizontalAlignment="Right"
+                VerticalAlignment="Bottom"
+                Margin="0,0,12,8"
+                Padding="12,9,6,7"
+                MaxWidth="280"
+                CornerRadius="9"
+                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                Visibility="Collapsed">
+            <Grid ColumnSpacing="2">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <TextBlock x:Name="HubFeedbackTipText"
+                           FontSize="12"
+                           TextWrapping="Wrap"
+                           VerticalAlignment="Center"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+
+                <Button Grid.Column="1"
+                        Click="DismissStudentFeedbackTip_Click"
+                        Width="24"
+                        Height="24"
+                        Padding="0"
+                        CornerRadius="12"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        VerticalAlignment="Top"
+                        ToolTipService.ToolTip="{x:Bind L('common.close')}">
+                    <FontIcon Glyph="&#xE711;" FontSize="11" />
+                </Button>
+            </Grid>
+        </Border>
+
+        <!-- ==================================================================
+             上方：内容区
+             ★★ 2026-12-04 按用户要求：点底栏任何一项，内容切换都播一段
+                「淡入 + 轻微放大」的过渡（与悬浮窗的 PopupThemeTransition 同一观感）——
+                见 StudentHubPage.PlayContentEnter，动画作用在这个 ContentArea 上。
+             ================================================================== -->
+        <Grid x:Name="ContentArea"
+              Grid.Row="0"
+              RenderTransformOrigin="0.5,0.5">
+            <Grid.RenderTransform>
+                <ScaleTransform x:Name="ContentScale" ScaleX="1" ScaleY="1" />
+            </Grid.RenderTransform>
+            <Grid>
+
+                <!-- ==================== ① 消息（气泡对话：左学生 / 右老师蓝泡） ====================
+                     ★ 与缘由记录同一份集合；服务端倒序，最新在顶。
+                     ★ 无滚动条（ScrollBar Hidden）；仍可用滚轮 / 触控滑动。 -->
+                <!-- 消息区整宽居中；logo 叠在左侧，不挤开中间列 -->
+                <Grid x:Name="MessageCard"
+                      Margin="48,8,48,8">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <TextBlock x:Name="MessageTitle"
+                               Grid.Row="0"
+                               Text="{x:Bind L('nav.messages')}"
+                               FontSize="16"
+                               FontWeight="SemiBold"
+                               HorizontalAlignment="Center"
+                               Margin="0,2,0,8" />
+
+                    <Grid Grid.Row="1">
+                        <!-- 对话区始终居中 -->
+                        <ListView x:Name="MessageList"
+                                  MaxWidth="1100"
+                                  HorizontalAlignment="Center"
+                                  Padding="8,0"
+                                  Background="Transparent"
+                                  SelectionMode="None"
+                                  IsItemClickEnabled="False"
+                                  IsTabStop="False"
+                                  ScrollViewer.VerticalScrollBarVisibility="Hidden"
+                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                  ScrollViewer.HorizontalScrollMode="Disabled"
+                                  ScrollViewer.VerticalScrollMode="Enabled">
+                            <!-- ★ 2026-12-04：消息按"最早在前、最新在后"排，最新一条在**最下方**。
+                                 KeepLastItemInView：新消息插到末尾时自动把最后一项顶进视野，
+                                 用户正往上翻的时候也不会被"半条消息"卡住。 -->
+                            <ListView.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <ItemsStackPanel ItemsUpdatingScrollMode="KeepLastItemInView" />
+                                </ItemsPanelTemplate>
+                            </ListView.ItemsPanel>
+
+                            <ListView.ItemContainerStyle>
+                                <Style TargetType="ListViewItem">
+                                    <Setter Property="Background" Value="Transparent" />
+                                    <Setter Property="Padding" Value="0,0,0,6" />
+                                    <Setter Property="MinHeight" Value="0" />
+                                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                    <Setter Property="IsTabStop" Value="False" />
+                                    <Setter Property="UseSystemFocusVisuals" Value="False" />
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="ListViewItem">
+                                                <ListViewItemPresenter
+                                                    ContentTransitions="{TemplateBinding ContentTransitions}"
+                                                    ContentMargin="{TemplateBinding Padding}"
+                                                    Background="Transparent"
+                                                    PointerOverBackground="Transparent"
+                                                    PressedBackground="Transparent"
+                                                    SelectedBackground="Transparent"
+                                                    SelectedPointerOverBackground="Transparent"
+                                                    SelectedPressedBackground="Transparent"
+                                                    DisabledOpacity="{ThemeResource ListViewItemDisabledThemeOpacity}"
+                                                    FocusBorderBrush="Transparent"
+                                                    FocusSecondaryBorderBrush="Transparent" />
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </ListView.ItemContainerStyle>
+
+                            <ListView.ItemTemplate>
+                                <DataTemplate x:DataType="core:MessageItem">
+                                    <!-- 横向矮条：时间 + 姓名 + 加减分 + 缘由同一行优先，不够再折 -->
+                                    <Border MaxWidth="900"
+                                            MinWidth="280"
+                                            HorizontalAlignment="{x:Bind BubbleAlign}"
+                                            Padding="14,6"
+                                            CornerRadius="10"
+                                            Background="{x:Bind BubbleBackground}">
+                                        <Grid ColumnSpacing="12">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+
+                                            <TextBlock Grid.Column="0"
+                                                       Text="{x:Bind ShortTime}"
+                                                       FontSize="12"
+                                                       VerticalAlignment="Center"
+                                                       Foreground="{x:Bind BubbleMutedForeground}" />
+
+                                            <TextBlock Grid.Column="1"
+                                                       Text="{x:Bind Student}"
+                                                       FontSize="14"
+                                                       FontWeight="SemiBold"
+                                                       VerticalAlignment="Center"
+                                                       Foreground="{x:Bind BubbleForeground}" />
+
+                                            <Grid Grid.Column="2" VerticalAlignment="Center">
+                                                <TextBlock Text="{x:Bind DeltaSummary}"
+                                                           FontSize="14"
+                                                           FontWeight="Bold"
+                                                           Foreground="{ThemeResource SystemFillColorSuccessBrush}"
+                                                           Visibility="{x:Bind PlusVisibility}" />
+                                                <TextBlock Text="{x:Bind DeltaSummary}"
+                                                           FontSize="14"
+                                                           FontWeight="Bold"
+                                                           Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                                                           Visibility="{x:Bind MinusVisibility}" />
+                                                <TextBlock Text="{x:Bind DeltaSummary}"
+                                                           FontSize="14"
+                                                           FontWeight="Bold"
+                                                           Foreground="{x:Bind BubbleForeground}"
+                                                           Visibility="{x:Bind ZeroVisibility}" />
+                                            </Grid>
+
+                                            <TextBlock Grid.Column="3"
+                                                       Text="{x:Bind Line}"
+                                                       FontSize="13"
+                                                       VerticalAlignment="Center"
+                                                       TextWrapping="WrapWholeWords"
+                                                       TextTrimming="CharacterEllipsis"
+                                                       MaxLines="2"
+                                                       Foreground="{x:Bind BubbleForeground}" />
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ListView.ItemTemplate>
+                        </ListView>
+
+                        <TextBlock x:Name="MessageEmpty"
+                                   Margin="24"
+                                   MaxWidth="480"
+                                   Text="{x:Bind L('nav.messagesEmpty')}"
+                                   FontSize="18"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                   TextWrapping="Wrap"
+                                   TextAlignment="Center"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center" />
+                    </Grid>
+                </Grid>
+
+                <!-- ==================== ② 班级数据（**只读**表格） ====================
+                     ★ 这一块是明确要求的"最终信息"：
+                         · **没有任何编辑入口** —— 没有 −/＋ 按钮、没有列头菜单、格子点不开、
+                           不能拖列宽、没有删除行；全部格子都是"一个 Border + 一个 TextBlock"；
+                         · 显示的是**最终数据**：学号 / 姓名 / 宿舍 / 日常 + 各自定义列 + 总分 / 排名；
+                           其中总分与排名是**打开这一屏时自己重算的**（见 LoadDataAsync），
+                           不照抄服务器上那份可能已经过期的数字。
+                     ★ 「缘由」不进这张表：它是长段文字，左边消息中心里本来就逐条写着。
+                     ★ 数据从哪来：ClassSheetStore（网络优先、断网自动退回本机缓存）。
+                     ★ 表格本身由代码构建（见 RenderData / AddDataRow）。
+                     ★ 默认收起：点右栏「班级数据」才露出来。 -->
+                <Border x:Name="DataCard"
+                        Visibility="Collapsed"
+                        Margin="20,16,20,10"
+                        MinHeight="120"
+                        CornerRadius="12"
+                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1">
+                    <Grid Padding="10,6,10,8">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+
+                        <!-- 标题行：名称 + "只读"说明（左） + 三个「桌面悬浮窗」开关（右） -->
+                        <Grid Grid.Row="0"
+                              Padding="0,0,0,4"
+                              BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+                              BorderThickness="0,0,0,1">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel Grid.Column="0"
+                                        Orientation="Horizontal"
+                                        Spacing="8"
+                                        VerticalAlignment="Center">
+                                <SymbolIcon Symbol="ViewAll"
+                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <TextBlock x:Name="DataTitle"
+                                           Text="{x:Bind L('hub.data')}"
+                                           Style="{StaticResource BodyStrongTextBlockStyle}"
+                                           VerticalAlignment="Center" />
+                                <TextBlock x:Name="DataNote"
+                                           Text="{x:Bind L('hub.dataNote')}"
+                                           Style="{StaticResource CaptionTextBlockStyle}"
+                                           Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                           VerticalAlignment="Center" />
+                            </StackPanel>
+
+                        </Grid>
+
+                        <!-- 表格区（内边距收到 0：这一屏要"把全班数据摆在一起"，边上一圈空白最占地方） -->
+                        <Grid Grid.Row="1" Margin="0,4,0,0">
+                            <ScrollViewer x:Name="DataScroll"
+                                          Padding="0"
+                                          HorizontalScrollMode="Enabled"
+                                          HorizontalScrollBarVisibility="Auto"
+                                          VerticalScrollBarVisibility="Auto">
+                                <!-- 列宽由代码按列给定（见 DataColumnWidth），行 / 表头也在代码里造 -->
+                                <Grid x:Name="DataHost"
+                                      HorizontalAlignment="Left"
+                                      VerticalAlignment="Top" />
+                            </ScrollViewer>
+
+                            <!-- 提示（读取中 / 还没有数据 / 读不到）：有表格数据时整块藏起来 -->
+                            <TextBlock x:Name="DataHint"
+                                       Visibility="Collapsed"
+                                       Margin="12"
+                                       Text="{x:Bind L('hub.dataLoading')}"
+                                       Style="{StaticResource CaptionTextBlockStyle}"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                       TextWrapping="Wrap"
+                                       TextAlignment="Center"
+                                       HorizontalAlignment="Center"
+                                       VerticalAlignment="Center" />
+                        </Grid>
+                    </Grid>
+                </Border>
+
+                <!-- ==================== ③ 内嵌的整页（量化表 / 设置） ====================
+                     ★ 用 Frame 装一个真页面：点了右栏就在**左边这一块**里换过去，
+                       右栏始终在，随时可以点下一项。
+                     ★ 页面自己的「返回」按钮调的是 App.Main.ShowStudentHome() ——
+                       结果就是回到本页的「消息」那一屏（见代码里的 Navigated）。
+                     ★ 默认收起；切到这些页时由代码导航并显示。 -->
+                <!-- 内嵌页：铺满左侧，触控交给页内内容自己滑 -->
+                <Frame x:Name="HostFrame"
+                       Visibility="Collapsed"
+                       Margin="8,8,8,8"
+                       HorizontalAlignment="Stretch"
+                       VerticalAlignment="Stretch" />
+            </Grid>
+        </Grid>
+    </Grid>
+</Page>

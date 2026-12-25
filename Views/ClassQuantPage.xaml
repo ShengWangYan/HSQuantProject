@@ -1,0 +1,1299 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="HensieyeQuant.Views.ClassQuantPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:views="using:HensieyeQuant.Views"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d">
+
+    <!-- ★ 根元素起了名字（2026-10）：摆「高定操作」列表时要用它把坐标换算成
+         "Popup 那一套"（见 ClassQuantPage.PlaceAdvancedList 的说明）。 -->
+    <Grid x:Name="PageRoot">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- ==================== 浮动面板（不参与网格布局） ====================
+             两个面板是**各自的 Popup**，所以能同时出现、互不干扰 ——
+             看起来就是「操作列表」旁边紧贴着的第二个窗口。
+
+             ★ 为什么不用 Button.Flyout：Flyout 同一时刻只允许开一个，
+               第二个窗口一出现第一个就被系统关掉；而且把手写的子面板上的点击
+               当成"点了外面"。Popup 没有这些限制，代价是要自己补一层遮罩来收面板。
+
+             ★ IsLightDismissEnabled=False：Popup 自带的"点外面关闭"会把**对面那个**
+               面板也一起收掉（两个面板互为"外面"），所以统一交给遮罩处理。 -->
+
+        <!-- 遮罩：浮动面板打开时显示，点它 = 点了面板以外的任何地方 → 一起收起 -->
+        <Grid x:Name="PanelDismissLayer"
+              Grid.RowSpan="4"
+              Canvas.ZIndex="9000"
+              Visibility="Collapsed"
+              Background="Transparent"
+              PointerPressed="PanelDismissLayer_PointerPressed" />
+
+        <!-- ==================== 标记模式的"聚光灯" ====================
+             只让表格那一块亮着，其余区域压暗 —— 盖住的地方点不到，
+             所以进入标记模式后就"只能操作表格"。
+
+             分三块铺在表格**之外**的地方（不挖洞、也不靠抬 ZIndex）：
+               · 行 0、1 —— 顶部工具条那一带
+               · 行 3 —— 底部那条
+               · 行 2 里表格右边的部分（缝 + 周报）—— 见上面 Grid.Row="2" 里的 MarkSpotRight
+
+             ★ 为什么不用"整块遮罩 + 把表格抬到它上面"：遮罩在这个根 Grid 里、
+               表格在 Row 2 的内部 Grid 里，两者不是兄弟，ZIndex 管不着彼此。
+               铺在表格外面反而简单，而且跟着布局自适应 —— 窗口一改大小自动对得上。 -->
+        <Border x:Name="MarkSpotTop"
+                Grid.Row="0"
+                Grid.RowSpan="2"
+                Canvas.ZIndex="8500"
+                Visibility="Collapsed"
+                Background="#66000000" />
+
+        <Border x:Name="MarkSpotBottom"
+                Grid.Row="3"
+                Canvas.ZIndex="8500"
+                Visibility="Collapsed"
+                Background="#66000000" />
+
+        <!-- 标记时"选中了哪一格"的光环：一块铺满页面的画布，
+             每次点格子往里放一个描边框，跑完扩散淡出就把自己摘掉（见 PlayMarkSelectPulse）。
+             ★ 铺满 + IsHitTestVisible=False：它只是画在表格之上的一层，不吃任何点击。
+             ★ ZIndex 排在遮罩之下、提示条之上 —— 表格区域本来就没有遮罩（遮罩是挖了洞的），
+               所以光环正好盖在格子上。 -->
+        <Canvas x:Name="MarkPulseLayer"
+                Grid.Row="0"
+                Grid.RowSpan="4"
+                Canvas.ZIndex="8450"
+                IsHitTestVisible="False" />
+
+        <!-- 标记模式的提示条。
+             ★ 放在**表格之外**（工具条那一行、靠右），不压住任何一格表格数据。
+             ★ 红底白字：这是一个"正在特殊状态"的警示，配色上就要跳出来；
+               退出按钮做成白底红字，在红条上最醒目，深浅色主题下都清楚。
+             ★ Canvas.ZIndex 比三块遮罩高，所以它自己落在暗区之上、还能点。 -->
+        <Border x:Name="MarkBanner"
+                Grid.Row="0"
+                Canvas.ZIndex="8600"
+                Visibility="Collapsed"
+                HorizontalAlignment="Right"
+                VerticalAlignment="Center"
+                Margin="0,0,16,0"
+                CornerRadius="8"
+                Padding="14,7"
+                Background="{ThemeResource SystemFillColorCriticalBrush}">
+            <Border.RenderTransform>
+                <TranslateTransform x:Name="MarkBannerTranslate" />
+            </Border.RenderTransform>
+
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <!-- ★ 2026-10-15：图标与文字都起了名字 —— 「贴纸标记」要用同一条提示条，
+                     只是把图标换成 Emoji、文字换成"贴上/揭掉"的说法（见 SetStickerMode）。
+                     默认文案仍是颜色标记那句（x:Bind mark.banner）。
+                     ★ SymbolIcon 画不出彩色 Emoji，所以贴纸模式下换成旁边那个 TextBlock，
+                       两者按当前模式互相显隐（见 UpdateMarkBanner）。 -->
+                <SymbolIcon x:Name="MarkBannerIcon"
+                            Symbol="Highlight"
+                            VerticalAlignment="Center"
+                            Foreground="White" />
+
+                <TextBlock x:Name="MarkBannerEmoji"
+                           Text="⭐"
+                           FontSize="18"
+                           FontFamily="Segoe UI Emoji"
+                           VerticalAlignment="Center"
+                           Visibility="Collapsed" />
+
+                <TextBlock x:Name="MarkBannerText"
+                           Text="{x:Bind L('mark.banner')}"
+                           VerticalAlignment="Center"
+                           FontWeight="SemiBold"
+                           Foreground="White" />
+
+                <Button Content="{x:Bind L('mark.exit')}"
+                        Click="ExitMark_Click"
+                        Padding="10,4"
+                        Background="White"
+                        Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                        BorderThickness="0" />
+            </StackPanel>
+        </Border>
+
+
+        <!-- ===== 浮动面板 2：功能界面（紧贴面板 1 的右侧） =====
+             ★ 外框内边距收到 8（原来 12）：这个窗口里装的都是"列表 / 表格"这类
+               一条挨一条的内容，四周那圈空白最影响"一屏能看多少行"。
+               ★ 改这里要同步 ClassQuantPage.PanelBorderPadding（算窗口位置时要用同一个数）。
+
+             ★★ 边框为什么换成这个、而且加粗到 2：
+               原来用 CardStrokeColorDefaultBrush —— 它只有约 6% 的黑（浅色主题下
+               几乎等于没有），而这个窗口的底色（SolidBackgroundFillColorTertiary）
+               又和后面页面底色的差别很小，于是"窗口跟背景糊成一片、看不出边界"
+               （教室一体机上尤其明显：屏幕大、环境光亮）。
+               改成 TextFillColorSecondaryBrush（系统"次要文字"那支灰，深浅色主题
+               各自适配）+ 粗 2 像素 → 窗口边缘一眼可见，仍然是零写死颜色。 -->
+        <Popup x:Name="DetailPopup"
+               IsLightDismissEnabled="False"
+               ShouldConstrainToRootBounds="True">
+            <!-- ★★ 出现时用**系统原生动画**（2026-10 按用户要求）：
+                 PopupThemeTransition 就是 WinUI 给 Popup 准备的那一段（淡入 + 轻微缩放，
+                 与系统菜单 / 提示窗同一个观感）—— 一行代码不用写、也不自绘任何东西。
+                 ★ 想让它是"从列表那一侧滑出来"，可以把这里换成 EntranceThemeTransition
+                   并给它一个 FromHorizontalOffset（也是系统原生），说一声我改。 -->
+            <Popup.ChildTransitions>
+                <TransitionCollection>
+                    <PopupThemeTransition />
+                </TransitionCollection>
+            </Popup.ChildTransitions>
+
+            <Border x:Name="DetailFrame"
+                    Background="{ThemeResource SolidBackgroundFillColorTertiaryBrush}"
+                    BorderBrush="{ThemeResource TextFillColorSecondaryBrush}"
+                    BorderThickness="2"
+                    CornerRadius="8"
+                    Padding="8">
+                <!-- ★★ 内容放进一个 ScrollViewer（2026-10 加，为了"窗口小也能看全"）：
+                     这个窗口里装的常是"一条挨一条"的长内容（裁剪列表、缘由记录…），
+                     窗口一矮就会顶出窗口下沿被裁掉。有了它，高度不够时自己出滚动条，
+                     而不是丢内容。
+                     ★ 宽度的自适应不靠它（内容该多宽由代码按窗口算，见
+                       ClassQuantPage.ShowDetailPanel 里的 MaxWidth）——
+                       所以横向滚动关掉，免得出现两条滚动条。
+                     ★ 内层若也有滚动（缘由记录 / 每日整理那两页自带），滚动落在内层，
+                       外层不动，互不打架。 -->
+                <ScrollViewer VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Auto"
+                              VerticalScrollMode="Auto"
+                              HorizontalScrollMode="Auto"
+                              ZoomMode="Disabled">
+                    <ContentPresenter x:Name="DetailContent" />
+                </ScrollViewer>
+            </Border>
+        </Popup>
+
+        <!-- ==================== 「高定操作」功能列表（**手绘**，2026-10 按用户要求） ====================
+             ★★ 为什么不再用原生 MenuFlyout：
+                系统菜单天生带一套"寿命"规矩 —— 指针移开一会儿就自己淡出、移动中也可能被
+                收掉，为了留住它得写一堆"是不是用户关的 / 要不要重开 / 重开几次"的判定
+                （之前那几版就是这么绕进去的，而且各台机器表现还不一样）。
+                现在这块是我们自己画的：一个 <c>IsLightDismissEnabled=False</c> 的 Popup ——
+                **没有任何系统机制能让它自己关掉**，所以从"展开后始终显示"这件事上，
+                一行判定代码都不需要（见 ShowAdvancedList）。
+
+             ★ 关它的路只有两条：
+                 ① 点那层遮罩（= 软件空白处，见 PanelDismissLayer / HideAdvancedList）；
+                 ② 再点一次「高定操作」按钮（开关，见 ToggleAdvancedList）。
+               鼠标移开、点到列表里任何一项、右侧窗口开关……都不会让它消失。
+
+             ★ 外观与原生的那份一致：底色 / 描边 / 圆角都用系统主题画刷（深浅色各自适配），
+               行与行之间隔 2 像素 —— 不写死任何颜色。
+
+             ★ 位置：按钮正下方、左边缘对齐（与原生菜单的位置习惯一样，见 AlignAdvancedListToButton）；
+               宽度由内容自己撑（最长的那一行），**右侧窗口就紧贴它的右边缘**
+               （见 ApplyDetailGeometry —— 宽度是我们自己量的，所以能做到"紧贴"）。
+
+             ★★ 展开动画（2026-10 按用户要求，改过三版，这里记一下为什么最后是这个）：
+                第 1 版 EntranceThemeTransition（整体从上方滑下来）→ 用户说"是从**上方**展开的"：
+                它是**整块平移**，一开始整块在按钮上边再往下挪，看着就像从上面来的。
+                第 2 版 纵向**压扁**（ScaleY 0.05 → 1，顶边为原点）→ 方向对了，但用户说
+                "有黑色的模糊"：把整整九行（文字、图标）压成一条很扁的带子，
+                那几帧本来就是糊的 —— 这是"压扁"这条路自带的毛病。
+                第 3 版（现在）：**裁剪式展开**（见 ClassQuantPage.PlayAdvancedListIntro）——
+                内容**一点都不缩放**，只给外框挂一块"从上沿往下长"的裁剪：
+                一开始只露出顶上一条线，然后一路往下揭出完整的列表。
+                于是既是从按钮下沿往下展开，又没有任何变形 / 糊。
+
+                ★ 为什么裁剪要用代码挂（而不是写在 XAML 里）：裁剪矩形的大小 = 外框的
+                  实际尺寸，那是运行期才量得出来的（还随语言 / 字体变）——
+                  写在 XAML 里迟早与真实尺寸对不上，会真的把内容切掉一块。
+                  代码里"开的时候挂上、放完就摘掉"（见 ClearAdvancedListClip），
+                  平时它**没有裁剪**，所以永远不会切到东西。
+                ★ 与原生过渡的关系：系统那两个 Transition 只有"位移 / 整体缩放"，
+                  做不到"上沿固定、向下揭出来"，所以这一段是自绘的
+                  （本页别处"标记提示条 / 色板卡片"也是这么用 Storyboard 的，写法一致）。 -->
+        <Popup x:Name="AdvancedListPopup"
+               IsLightDismissEnabled="False"
+               ShouldConstrainToRootBounds="True">
+
+            <Border x:Name="AdvancedListFrame"
+                    MinWidth="246"
+                    Padding="4"
+                    CornerRadius="8"
+                    BorderThickness="1"
+                    Background="{ThemeResource SolidBackgroundFillColorTertiaryBrush}"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
+                <StackPanel x:Name="AdvancedListItems" Spacing="2">
+
+                    <!-- ★ 每一项的写法都一样（照一个抄即可）：
+                         · Tag    = 功能的键（见 ShowAdvancedFunc 的对照表）；
+                         · Click  = 点它（触摸屏走这条：鼠标还没"划过"，直接就点了）；
+                         · PointerEntered = 鼠标划到它上面就在右边展开（见 AdvancedItem_PointerEntered）；
+                         · 行尾那个对勾（FontIcon，默认透明）由 CheckAdvancedMenu 点亮 ——
+                           表示"这一项现在正在右边展开着"，替代原来那个系统的勾。
+                         ★ 行是 Stretch 的、文字那列是 *：所有行一样宽，
+                           对勾都贴在同一个右边缘上，看着才齐。 -->
+                    <Button Tag="reason"
+                            Click="AdvancedFunc_Click"
+                            PointerEntered="AdvancedItem_PointerEntered"
+                            HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Left"
+                            Padding="12,8"
+                            Background="Transparent"
+                            BorderThickness="0">
+                        <Grid ColumnSpacing="10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <SymbolIcon Grid.Column="0" Symbol="List" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1"
+                                       Text="{x:Bind L('sheet.reasons')}"
+                                       VerticalAlignment="Center" />
+                            <FontIcon Grid.Column="2"
+                                      Glyph="&#xE73E;"
+                                      FontSize="12"
+                                      Opacity="0"
+                                      VerticalAlignment="Center" />
+                        </Grid>
+                    </Button>
+
+                    <Button Tag="daily"
+                            Click="AdvancedFunc_Click"
+                            PointerEntered="AdvancedItem_PointerEntered"
+                            HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Left"
+                            Padding="12,8"
+                            Background="Transparent"
+                            BorderThickness="0">
+                        <Grid ColumnSpacing="10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <SymbolIcon Grid.Column="0" Symbol="Calendar" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1"
+                                       Text="{x:Bind L('sheet.daily')}"
+                                       VerticalAlignment="Center" />
+                            <FontIcon Grid.Column="2"
+                                      Glyph="&#xE73E;"
+                                      FontSize="12"
+                                      Opacity="0"
+                                      VerticalAlignment="Center" />
+                        </Grid>
+                    </Button>
+
+                    <!-- DeepSeekAI：真图标由代码填（见 InitAiIcons）——
+                         读不到图标文件时保持这个气泡符号（兜底） -->
+                    <Button Tag="ai"
+                            Click="AdvancedFunc_Click"
+                            PointerEntered="AdvancedItem_PointerEntered"
+                            HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Left"
+                            Padding="12,8"
+                            Background="Transparent"
+                            BorderThickness="0">
+                        <Grid ColumnSpacing="10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Grid Grid.Column="0" VerticalAlignment="Center">
+                                <Image x:Name="AdvancedAiIcon"
+                                       Width="18"
+                                       Height="18"
+                                       Stretch="Uniform"
+                                       Visibility="Collapsed" />
+                                <SymbolIcon x:Name="AdvancedAiIconFallback"
+                                            Symbol="Comment"
+                                            HorizontalAlignment="Center"
+                                            VerticalAlignment="Center" />
+                            </Grid>
+                            <TextBlock Grid.Column="1"
+                                       Text="{x:Bind L('report.title')}"
+                                       VerticalAlignment="Center" />
+                            <FontIcon Grid.Column="2"
+                                      Glyph="&#xE73E;"
+                                      FontSize="12"
+                                      Opacity="0"
+                                      VerticalAlignment="Center" />
+                        </Grid>
+                    </Button>
+
+                    <Button Tag="addStudent"
+                            Click="AdvancedFunc_Click"
+                            PointerEntered="AdvancedItem_PointerEntered"
+                            HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Left"
+                            Padding="12,8"
+                            Background="Transparent"
+                            BorderThickness="0">
+                        <Grid ColumnSpacing="10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <SymbolIcon Grid.Column="0" Symbol="Add" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1"
+                                       Text="{x:Bind L('sheet.addStudent')}"
+                                       VerticalAlignment="Center" />
+                            <FontIcon Grid.Column="2"
+                                      Glyph="&#xE73E;"
+                                      FontSize="12"
+                                      Opacity="0"
+                                      VerticalAlignment="Center" />
+                        </Grid>
+                    </Button>
+
+                    <Button Tag="addColumn"
+                            Click="AdvancedFunc_Click"
+                            PointerEntered="AdvancedItem_PointerEntered"
+                            HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Left"
+                            Padding="12,8"
+                            Background="Transparent"
+                            BorderThickness="0">
+                        <Grid ColumnSpacing="10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <SymbolIcon Grid.Column="0" Symbol="Edit" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1"
+                                       Text="{x:Bind L('sheet.addColumn')}"
+                                       VerticalAlignment="Center" />
+                            <FontIcon Grid.Column="2"
+                                      Glyph="&#xE73E;"
+                                      FontSize="12"
+                                      Opacity="0"
+                                      VerticalAlignment="Center" />
+                        </Grid>
+                    </Button>
+
+                    <Button Tag="import"
+                            Click="AdvancedFunc_Click"
+                            PointerEntered="AdvancedItem_PointerEntered"
+                            HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Left"
+                            Padding="12,8"
+                            Background="Transparent"
+                            BorderThickness="0">
+                        <Grid ColumnSpacing="10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <SymbolIcon Grid.Column="0" Symbol="OpenFile" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1"
+                                       Text="{x:Bind L('sheet.import')}"
+                                       VerticalAlignment="Center" />
+                            <FontIcon Grid.Column="2"
+                                      Glyph="&#xE73E;"
+                                      FontSize="12"
+                                      Opacity="0"
+                                      VerticalAlignment="Center" />
+                        </Grid>
+                    </Button>
+
+                    <Button Tag="trim"
+                            Click="AdvancedFunc_Click"
+                            PointerEntered="AdvancedItem_PointerEntered"
+                            HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Left"
+                            Padding="12,8"
+                            Background="Transparent"
+                            BorderThickness="0">
+                        <Grid ColumnSpacing="10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <SymbolIcon Grid.Column="0" Symbol="Crop" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1"
+                                       Text="{x:Bind L('sheet.trim')}"
+                                       VerticalAlignment="Center" />
+                            <FontIcon Grid.Column="2"
+                                      Glyph="&#xE73E;"
+                                      FontSize="12"
+                                      Opacity="0"
+                                      VerticalAlignment="Center" />
+                        </Grid>
+                    </Button>
+
+                    <Button Tag="export"
+                            Click="AdvancedFunc_Click"
+                            PointerEntered="AdvancedItem_PointerEntered"
+                            HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Left"
+                            Padding="12,8"
+                            Background="Transparent"
+                            BorderThickness="0">
+                        <Grid ColumnSpacing="10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <SymbolIcon Grid.Column="0" Symbol="Download" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1"
+                                       Text="{x:Bind L('sheet.export')}"
+                                       VerticalAlignment="Center" />
+                            <FontIcon Grid.Column="2"
+                                      Glyph="&#xE73E;"
+                                      FontSize="12"
+                                      Opacity="0"
+                                      VerticalAlignment="Center" />
+                        </Grid>
+                    </Button>
+
+                    <Button Tag="mark"
+                            Click="AdvancedFunc_Click"
+                            PointerEntered="AdvancedItem_PointerEntered"
+                            HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Left"
+                            Padding="12,8"
+                            Background="Transparent"
+                            BorderThickness="0">
+                        <Grid ColumnSpacing="10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <SymbolIcon Grid.Column="0" Symbol="Highlight" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1"
+                                       Text="{x:Bind L('sheet.mark')}"
+                                       VerticalAlignment="Center" />
+                            <FontIcon Grid.Column="2"
+                                      Glyph="&#xE73E;"
+                                      FontSize="12"
+                                      Opacity="0"
+                                      VerticalAlignment="Center" />
+                        </Grid>
+                    </Button>
+                </StackPanel>
+            </Border>
+        </Popup>
+
+        <!-- ==================== 工具条 ====================
+             ★ 班主任面板：左边是「高定操作」（里面收着八个管理入口），再是搜索、反馈。
+             ★ 学生面板：**没有**「高定操作」这个入口 —— 这里只留「首页」与「DeepSeekAI」；
+               常用的「缘由记录 / 每日整理」2026-12-04 起搬到**学生端底部工具栏**
+               （StudentHubPage 的 FuncBar），表格这一排不再重复摆这两个按钮。
+               按钮做得更大：教室一体机是**触摸**操作，没有鼠标悬停可用。
+               其余管理入口（添加学生 / 加列 / 导入 / 导出 / 清空 / 标记）与搜索框
+               在学生面板里仍整组不显示（见 ClassQuantPage 的构造函数）。 -->
+        <Border x:Name="ToolbarBar"
+                Grid.Row="0"
+                Padding="16,10"
+                BorderBrush="{ThemeResource HyStrokeBrush}"
+                BorderThickness="0,0,0,1">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+
+                <!-- ==================== 学生面板的按钮排（按触摸做的） ====================
+                     ★ 现在只剩「首页」与「DeepSeekAI」两个：
+                       「缘由记录 / 每日整理」2026-12-04 按用户要求搬到了
+                       学生端底部工具栏（StudentHubPage 的 FuncBar），表格上方不再重复摆。
+                     ★ 尺寸按手指来（高 46、内边距 18,10、文字 16），隔着屏幕主体也点得准。
+                     ★ 只在学生面板显示（构造函数里控制），班主任面板一格都不变。 -->
+                <StackPanel x:Name="StudentToolbarGroup"
+                            Orientation="Horizontal"
+                            Spacing="10"
+                            Visibility="Collapsed">
+                    <!-- ★ 「首页」：回学生端入口页（中间两个圆按钮那一屏）。
+                         学生端**没有左侧栏**，这是从表格回去的唯一路径
+                         （点它回首页，见 ClassQuantPage.StudentHome_Click）。 -->
+                    <Button x:Name="StudentHomeButton"
+                            Click="StudentHome_Click"
+                            MinWidth="0"
+                            MinHeight="46"
+                            Padding="18,10"
+                            CornerRadius="8">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <SymbolIcon Symbol="Home" />
+                            <TextBlock Text="{x:Bind L('nav.home')}"
+                                       FontSize="16"
+                                       VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+
+                    <!-- ★★ 2026-12-04 按用户要求：「缘由记录」「每日整理」两个入口
+                         **搬到了学生端底部工具栏**（StudentHubPage 的 FuncBar），
+                         这里不再重复摆按钮；表格上方只留「首页」与「DeepSeekAI」。 -->
+
+                    <!-- ★ 「DeepSeekAI」：点它打开悬浮窗
+                         （和缘由记录 / 每日整理同一个窗口，见 BuildReportPanel）。
+                         它原来占着表格右边一列，现在那一列取消了 —— 表格因此铺满整宽。 -->
+                    <Button x:Name="StudentAiButton"
+                            Click="StudentAi_Click"
+                            MinWidth="0"
+                            MinHeight="46"
+                            Padding="18,10"
+                            CornerRadius="8">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <!-- ★ 与老师端那个「DeepSeekAI」用同一个真图标（见上面的说明与
+                                 InitAiIcons）：两边一模一样，用户一眼就知道是同一件事。
+                                 ★ 20 比老师端的 18 大一点：学生端按钮整体更大（46 高、16 号字）。 -->
+                            <Image x:Name="StudentAiIcon"
+                                   Width="20"
+                                   Height="20"
+                                   Stretch="Uniform"
+                                   VerticalAlignment="Center"
+                                   Visibility="Collapsed" />
+                            <SymbolIcon x:Name="StudentAiIconFallback" Symbol="Comment" />
+                            <TextBlock Text="{x:Bind L('report.title')}"
+                                       FontSize="16"
+                                       VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+
+                    <!-- ★★ 「找人」框（2026-10 加）：
+                         学生端在一体机上干得最多的一件事就是"找到某位同学、给他加减分"，
+                         而一个班几十号人、表格要滚半天 —— 滚的过程里还容易错行点错人。
+                         输入姓名 / 学号 / 宿舍的任何片段（或点它自带的 × 清空），
+                         表格会**直接跳到那位同学、并把他的行高亮一下**。
+                         ★ 为什么是"跳过去"而不是"筛选出来"：
+                           表格的行是**复用**的（名次一变就播位移动画，见 RenderTable 的说明），
+                           一旦按条件增删行，那套动画与列对齐就全乱了 ——
+                           跳转 + 高亮达到同样目的，却一点不碰排版。
+                         ★ 尺寸按手指来：46 高、16 号字；AutoSuggestBox 自带清空按钮。 -->
+                    <AutoSuggestBox x:Name="StudentFindBox"
+                                    Width="270"
+                                    MinHeight="46"
+                                    Margin="6,0,0,0"
+                                    VerticalAlignment="Center"
+                                    FontSize="16"
+                                    PlaceholderText="{x:Bind L('sheet.findStudent')}"
+                                    TextChanged="StudentFind_TextChanged">
+                        <AutoSuggestBox.QueryIcon>
+                            <SymbolIcon Symbol="Find" />
+                        </AutoSuggestBox.QueryIcon>
+                    </AutoSuggestBox>
+                </StackPanel>
+                <!-- ★★ 2026-10 按用户要求：八个管理入口仍是收进「高定操作」这一个按钮里，
+                     但**列表改成了自绘的那块**（见上面的 AdvancedListPopup）——
+                     不再是系统原生菜单。按钮这边只剩一件事：点一下开关那块列表
+                     （见 ToggleAdvancedList），它自己**不挂任何 Flyout**。
+                     ★ 为什么改用自绘：系统菜单那套"寿命"规矩怎么调都得配一堆判定代码
+                       （是不是用户关的、要不要重开…），而且各台机器表现不一样；
+                       自绘的 Popup 关不关**全由我们说了算**，判定代码整段删掉。
+                     ★ 与"展开的界面"的分工没变：点（或鼠标划过）列表里的某一项 →
+                       右侧紧贴着展开该功能的完整界面（见 DetailPopup / ShowDetailPanel）。 -->
+                <DropDownButton x:Name="AdvancedButton">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <SymbolIcon Symbol="AllApps" />
+                        <TextBlock Text="{x:Bind L('sheet.advanced')}" />
+                    </StackPanel>
+                </DropDownButton>
+                <!-- ★★ 这里原本是系统原生菜单（MenuFlyout + 9 个 ToggleMenuFlyoutItem）。
+                     2026-10 按用户要求改成**自绘列表** —— 整段搬到了上面的
+                     AdvancedListPopup 里（同样这 9 项，Tag 一个没改）：
+                     按钮这边只负责"点一下开关那块列表"（见 ToggleAdvancedList）。 -->
+
+                <!-- ★ 视图切换（仅教师端）：表格 / 宿舍卡片 -->
+                <StackPanel x:Name="ViewSwitchGroup"
+                            Orientation="Horizontal"
+                            Spacing="0"
+                            Margin="8,0,0,0"
+                            VerticalAlignment="Center">
+                    <ToggleButton x:Name="ViewTableButton"
+                                  MinWidth="72"
+                                  Padding="12,6"
+                                  IsChecked="True"
+                                  Click="ViewTable_Click">
+                        <TextBlock Text="{x:Bind L('sheet.view.table')}" />
+                    </ToggleButton>
+                    <ToggleButton x:Name="ViewDormButton"
+                                  MinWidth="72"
+                                  Padding="12,6"
+                                  Margin="4,0,0,0"
+                                  Click="ViewDorm_Click">
+                        <TextBlock Text="{x:Bind L('sheet.view.dorm')}" />
+                    </ToggleButton>
+                </StackPanel>
+
+                <!-- ★★ 「计算排名」按钮（2026-12）：软件默认**不自动排列**（加减分后行位置不动），
+                     点这个按钮才按名次（总分降序）重排一次。仅教师端显示（学生端在构造函数里隐藏）。 -->
+                <Button x:Name="CalcRankButton"
+                        Margin="8,0,0,0"
+                        Padding="12,6"
+                        Click="CalcRank_Click">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <SymbolIcon Symbol="Sort" />
+                        <TextBlock Text="{x:Bind L('sheet.order.calc')}" />
+                    </StackPanel>
+                </Button>
+
+                <!-- 搜索学生：输入姓名 / 学号 / 宿舍的片段给候选，
+                     点候选（或回车）就弹出这个学生的详细量化面板。
+                     ★ 搜索框**留在工具条上**（收进弹出面板反而要多点一步才搜）。
+                     ★ 它只在班主任面板显示 —— 学生面板整组收起（见构造函数）。 -->
+                <StackPanel x:Name="HeadSearchGroup" Orientation="Horizontal">
+                    <AutoSuggestBox x:Name="SearchBox"
+                                    Width="250"
+                                    Margin="8,0,0,0"
+                                    PlaceholderText="{x:Bind L('sheet.search')}"
+                                    TextChanged="SearchBox_TextChanged"
+                                    SuggestionChosen="SearchBox_SuggestionChosen"
+                                    QuerySubmitted="SearchBox_QuerySubmitted">
+                        <AutoSuggestBox.QueryIcon>
+                            <SymbolIcon Symbol="Find" />
+                        </AutoSuggestBox.QueryIcon>
+                    </AutoSuggestBox>
+                </StackPanel>
+
+                <!-- ★ 反馈：**两端都显示**（学生面板也不会隐藏它）。
+                     它没挂进「高定操作」，是因为"有问题要说"是两边共同的需要，
+                     而学生那边的「高定操作」里几乎没有东西。
+                     放在工具条最右侧、和其它按钮拉开一点距离，不容易误点。 -->
+                <Button x:Name="FeedbackButton"
+                        Margin="16,0,0,0"
+                        Click="Feedback_Click"
+                        ToolTipService.ToolTip="{x:Bind L('feedback.hint')}">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <SymbolIcon Symbol="Comment" />
+                        <TextBlock Text="{x:Bind L('feedback.button')}" />
+                    </StackPanel>
+                </Button>
+
+            </StackPanel>
+        </Border>
+
+        <!-- ==================== 消息条（**右上角**） ====================
+             ★★ 2026-10 按用户要求：从底部那条挪到这里。
+                原来它在 `Grid.Row="3"` 那条底栏里（"撤销上一步 + 消息 + 缩放"并排）：
+                消息一多就折行、把那一行撑高，看起来就是"通知压在表格下面"（用户截图里那个重叠）。
+                现在它是一个**浮层**：钉在工具条这一行（Row 0）的**右侧**——
+                工具条左边的按钮排到「反馈」就结束了，右边本来就是空的，正好放它。
+                它出现 / 关闭都不再影响任何一行的排布。
+             ★ ZIndex 抬到表格之上（8800；底下是表格，上面还有标记聚光灯 8500 与遮罩 9000）——
+                它始终看得见，也不会被表格内容盖住。
+             ★ MaxWidth 560：消息最长也就一两句；给个上限，免得窄窗口里横向压到工具条按钮，
+                超出宽度由 InfoBar 自己折行。
+             ★ IsClosable 照旧：这是一条"看一眼就行"的提示，用户可随手关掉。 -->
+        <InfoBar x:Name="PageInfo"
+                 Grid.Row="0"
+                 Canvas.ZIndex="8800"
+                 Margin="0,0,16,0"
+                 MaxWidth="560"
+                 HorizontalAlignment="Right"
+                 VerticalAlignment="Center"
+                 IsOpen="False"
+                 IsClosable="True"
+                 Severity="Informational" />
+
+        <!-- ==================== 汇总条 ==================== -->
+        <Border Grid.Row="1"
+                Padding="16,8"
+                BorderBrush="{ThemeResource HyDividerBrush}"
+                BorderThickness="0,0,0,1">
+            <!-- 汇总条刻意不显示"班级名"：这里就是一个人的账号，
+                 表属于他本人，不需要在界面上挂一个班级标签。 -->
+            <Grid ColumnSpacing="26">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0">
+                    <TextBlock Text="{x:Bind L('sheet.count')}" Style="{StaticResource HyLabelStyle}" />
+                    <TextBlock x:Name="SummaryCount" Text="0" FontWeight="SemiBold" FontSize="14" />
+                </StackPanel>
+                <StackPanel Grid.Column="1">
+                    <TextBlock Text="{x:Bind L('sheet.total')}" Style="{StaticResource HyLabelStyle}" />
+                    <TextBlock x:Name="SummaryTotal" Text="0" FontWeight="SemiBold" FontSize="14" />
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                    <TextBlock Text="{x:Bind L('sheet.avg')}" Style="{StaticResource HyLabelStyle}" />
+                    <TextBlock x:Name="SummaryAvg" Text="0.00" FontWeight="SemiBold" FontSize="14" />
+                </StackPanel>
+
+                <!-- ★ 平均分右边这一条：显示"学生端刚做了什么"。
+                     平时是收起来的（Collapsed），不占位置；
+                     只在老师端、且真的收到过学生的操作时才露出来。
+                     ★★ 2026-10 按用户要求：这一条**可以点** —— 点它进「消息」详细页
+                        （老师端与学生端的消息合成一条时间线，见 Views/MessageDetailPage
+                          与 ClassQuantPage.ActivityBar_Click）。
+                     于是它从 Border 换成了**原生 Button**：
+                       · 外观一个像素没变（同样的底色 / 描边 / 圆角 / 内边距 ——
+                         Button 自己就有这几个属性，直接把它们填上即可）；
+                       · 白得一套原生交互：悬停变色、按下反馈、键盘可达、无障碍朗读
+                         （Border 要自己造这些，Button 生来就有）；
+                       · MinWidth / MinHeight 归零：Button 的默认最小值（120×32）会把
+                         这条薄薄的栏撑高、挤到旁边的汇总数字，必须按内容走。 -->
+                <Button x:Name="ActivityBar"
+                        Grid.Column="3"
+                        Visibility="Collapsed"
+                        VerticalAlignment="Center"
+                        MinWidth="0"
+                        MinHeight="0"
+                        CornerRadius="6"
+                        Padding="10,5"
+                        HorizontalContentAlignment="Stretch"
+                        Background="{ThemeResource ControlFillColorDefaultBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        Click="ActivityBar_Click"
+                        ToolTipService.ToolTip="{x:Bind L('msg.detail.open')}">
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <SymbolIcon Grid.Column="0"
+                                    Symbol="Message"
+                                    VerticalAlignment="Center" />
+
+                        <TextBlock x:Name="ActivityBarText"
+                                   Grid.Column="1"
+                                   FontSize="12"
+                                   VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis" />
+                    </Grid>
+                </Button>
+            </Grid>
+        </Border>
+
+        <!-- ==================== 表格 ==================== -->
+        <!-- ★ 表头浮在表体之上（两者叠在同一块区域，表头后声明所以画在上面）：
+             向上滚动时，各行会从表头下面"穿过去"，表头用毛玻璃画刷把背后的内容虚化。
+             表体顶部会按表头的实际高度留出内边距（见 ApplyHeaderInset），
+             所以不滚动时第一行不会被挡住。 -->
+        <!-- ★ 表格区：**只有一列**（★ 以后也别再往这里加列）。
+             「DeepSeekAI」原来占着右边一列（320 宽、可收成 40 的竖条），
+             现在改成"表格上方那个按钮弹出的悬浮窗"（见 BuildReportPanel），
+             所以这一列整个取消 —— 表格因此铺满整宽：
+             窗口一变宽，ViewportWidth 变 → RefitTable → FitToWidth 重算列宽。 -->
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <!-- ★ Width="*"：吃满全部宽度 —— 表格是主角。 -->
+                <ColumnDefinition Width="*" MinWidth="360" />
+            </Grid.ColumnDefinitions>
+
+            <!-- ==================== 宿舍视图（与表格互斥显示） ==================== -->
+            <Grid x:Name="DormViewHost"
+                  Grid.Column="0"
+                  Visibility="Collapsed"
+                  Background="{ThemeResource SolidBackgroundFillColorSecondaryBrush}">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <Border x:Name="DormDetailBar"
+                        Padding="16,10"
+                        Visibility="Collapsed"
+                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{ThemeResource HyDividerBrush}"
+                        BorderThickness="0,0,0,1">
+                    <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                        <Button x:Name="DormBackButton"
+                                Click="DormBack_Click"
+                                MinWidth="0"
+                                Padding="12,6">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <SymbolIcon Symbol="Back" />
+                                <TextBlock Text="{x:Bind L('sheet.dorm.back')}"
+                                           VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <TextBlock x:Name="DormDetailTitle"
+                                   FontSize="16"
+                                   FontWeight="SemiBold"
+                                   VerticalAlignment="Center" />
+                    </StackPanel>
+                </Border>
+
+                <ScrollViewer Grid.Row="1"
+                              Padding="16,12"
+                              VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollMode="Disabled">
+                    <StackPanel x:Name="DormContentHost"
+                                Spacing="12"
+                                HorizontalAlignment="Stretch" />
+                </ScrollViewer>
+            </Grid>
+
+            <!-- ==================== 左：表格 ==================== -->
+            <Grid x:Name="TableViewHost" Grid.Column="0">
+            <ScrollViewer x:Name="BodyScroll"
+                          HorizontalScrollMode="Enabled"
+                          HorizontalScrollBarVisibility="Auto"
+                          VerticalScrollMode="Enabled"
+                          VerticalScrollBarVisibility="Auto">
+                <!-- 表体：每名学生一行。
+                     ★ 用 Grid 而不是 StackPanel，是为了让"名次变化 → 行上下移动"这件事
+                       能吃到系统原生的重排过渡（RepositionThemeTransition）。
+                       每一名学生占一行格；行与行之间那条七彩渐变线画在行自己的格子内部，
+                       于是它跟着行一起移动，不会拖后腿。 -->
+                <Grid x:Name="BodyHost">
+                    <Grid.ChildrenTransitions>
+                        <TransitionCollection>
+                            <!-- 名次变化 → 行平滑移到新位置 -->
+                            <RepositionThemeTransition />
+                            <!-- 新增 / 删除学生 → 进出场过渡 -->
+                            <AddDeleteThemeTransition />
+                        </TransitionCollection>
+                    </Grid.ChildrenTransitions>
+                </Grid>
+            </ScrollViewer>
+
+            <ScrollViewer x:Name="HeaderScroll"
+                          VerticalAlignment="Top"
+                          HorizontalScrollMode="Enabled"
+                          HorizontalScrollBarVisibility="Hidden"
+                          VerticalScrollMode="Disabled"
+                          VerticalScrollBarVisibility="Disabled">
+                <!-- ★ 表头不再锁深色（原来这里写着 RequestedTheme="Dark"）：
+                     当时锁是因为"HyXxx 别名是加载时静态求值的，切到浅色后表头文字看不见"。
+                     现在别名层已经改成**主题感知**（见 Theme/Brand.xaml 的说明），
+                     底色与文字色都会跟着主题一起变，锁深色就没有必要了 ——
+                     浅色模式下表头也是一块浅色，符合"背景浅色、文字黑色"。 -->
+                <Border x:Name="HeaderSurface"
+                        Background="{ThemeResource SolidBackgroundFillColorSecondaryBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="0,0,0,1">
+                    <Grid x:Name="HeaderGrid" />
+                </Border>
+            </ScrollViewer>
+
+            <!-- ==================== 加载层（表格首次读服务器期间盖在这里） ====================
+                 ★ 纯原生：一个 ProgressRing（系统控件自带旋转动画）+ 一行字 ——
+                   不下载图片、不用 GIF、不依赖服务器，断网时照样在转。
+                 ★ 为什么需要它：软件重开时表格要等 2~3 次网络往返（见 LoadAsync），
+                   这段时间表格是空的；以前就是"一片白等半天"，用户以为卡死了。
+                 ★ 只盖表格这一块（这是 Grid.Column=0 那一格），读完就 Collapsed。
+                 ★ 底色用半透明亚克力（本页表头也在用同一支刷子），底下的空表格不刺眼。 -->
+            <Grid x:Name="SheetLoadingLayer"
+                  Canvas.ZIndex="7000"
+                  Visibility="Collapsed"
+                  Background="{ThemeResource AcrylicBackgroundFillColorDefaultBrush}">
+                <StackPanel HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            Spacing="14">
+                    <ProgressRing x:Name="SheetLoadingRing"
+                                  Width="56"
+                                  Height="56"
+                                  IsActive="False" />
+                    <TextBlock x:Name="SheetLoadingText"
+                               Text="{x:Bind L('sheet.loading')}"
+                               HorizontalAlignment="Center"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                </StackPanel>
+            </Grid>
+            </Grid>
+
+            <!-- ==================== DeepSeekAI 面板（停在这里当"仓库"，不参与排版） ====================
+                 ★ 它不再占表格右边的位置：点表格上方的「DeepSeekAI」按钮时，由脚本把它
+                   交给 DetailPopup（就是「缘由记录 / 每日整理」那个悬浮窗）显示，
+                   关掉窗口时再收回来 —— 见 BuildReportPanel / CollapseReportPanel。
+                 ★ Visibility="Collapsed" 是**必须的**：它平时就停在这棵可视树里，
+                   不收起的话会跟表格并排画出来。
+                 ★ 不换成"每次新建一个页面"（那两块是那样做的）的原因：这块界面上挂着
+                   对话历史、打字机动画、历史列表这些有状态的东西，全是本页字段在引用，
+                   搬进窗口时只是换个地方显示，逻辑一行都不用改。 -->
+                <Grid x:Name="ReportPanel" Visibility="Collapsed">
+                    <!-- ★ 原来这里挂着一个 TranslateTransform，是给"展开 / 收起"做的
+                         滑入滑出动画用的。现在这块界面在悬浮窗里显示（窗口自己就有
+                         开合），那套动画连同收成 40 宽竖条的机制一起删掉了 ——
+                         布局也就不用再为它让出一条列。 -->
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <!-- 标题栏：名称 + 生成时间 + 周报历史 + 收起 -->
+                    <Grid Grid.Row="0"
+                          Padding="10,8"
+                          ColumnSpacing="4"
+                          BorderBrush="{ThemeResource HyDividerBrush}"
+                          BorderThickness="0,0,0,1">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <!-- 开启新对话 -->
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <!-- 复制周报 -->
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0" Spacing="1">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <TextBlock Text="{x:Bind L('report.title')}"
+                                           Style="{StaticResource HyValueStyle}" />
+                                <!-- Beta 标注：这块是还在迭代的 AI 对话功能 -->
+                                <Border Padding="5,1"
+                                        CornerRadius="4"
+                                        VerticalAlignment="Center"
+                                        Background="{ThemeResource AccentFillColorDefaultBrush}">
+                                    <TextBlock Text="{x:Bind L('report.beta')}"
+                                               FontSize="10"
+                                               Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+                                </Border>
+                            </StackPanel>
+                            <TextBlock x:Name="ReportStampText"
+                                       FontSize="11"
+                                       TextWrapping="Wrap"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </StackPanel>
+
+                        <!-- 生成 / 重新生成：手动要一份新周报
+                             （自动生成一天只跑一次，免得白烧 AI 额度） -->
+                        <Button x:Name="ReportGenerateButton"
+                                Grid.Column="1"
+                                Click="ReportGenerate_Click"
+                                Padding="6,3"
+                                VerticalAlignment="Top"
+                                Background="Transparent"
+                                BorderThickness="0"
+                                ToolTipService.ToolTip="{x:Bind L('report.generate')}">
+                            <SymbolIcon Symbol="Refresh" />
+                        </Button>
+
+                        <!-- 对话历史：点开一个按时间倒序的**对话**列表
+                             （存在**服务器**上、按账号存，见 Services/ChatHistory 与 app/chats.py），
+                             选一条就把那段对话整个恢复出来。
+                             ★ 列表是异步读服务器的：弹窗先开、列表后填，
+                               读不到时会明确写"暂时读不到"（不会显示成"没有记录"）。
+                             ★ 服务器上那份"周报存档"照旧保留（每天那份仍然会存、也仍然读得到），
+                               只是不再从这个按钮进去 —— 这个入口现在只讲"聊天记录"。 -->
+                        <Button x:Name="ChatHistoryButton"
+                                Grid.Column="2"
+                                Padding="6,3"
+                                VerticalAlignment="Top"
+                                Background="Transparent"
+                                BorderThickness="0"
+                                ToolTipService.ToolTip="{x:Bind L('report.historyHint')}">
+                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                <SymbolIcon Symbol="List" />
+                                <TextBlock Text="{x:Bind L('report.history')}" FontSize="12" />
+                            </StackPanel>
+
+                            <Button.Flyout>
+                                <Flyout x:Name="ChatHistoryFlyout" Placement="Bottom">
+                                    <StackPanel Spacing="6" MinWidth="320">
+                                        <TextBlock Text="{x:Bind L('report.history')}"
+                                                   Style="{StaticResource HyValueStyle}" />
+                                        <TextBlock x:Name="ChatHistoryEmpty"
+                                                   Text="{x:Bind L('report.historyEmpty')}"
+                                                   FontSize="12"
+                                                   TextWrapping="Wrap"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        <ListView x:Name="ChatHistoryList"
+                                                  MaxHeight="320"
+                                                  SelectionMode="Single"
+                                                  SelectionChanged="ChatHistory_Changed" />
+                                    </StackPanel>
+                                </Flyout>
+                            </Button.Flyout>
+                        </Button>
+
+                        <!-- 开启新对话：把当前这段收起来（它已经写在本机文件里了，在「对话历史」
+                             里还找得到），换一段空白的，重新开始问。
+                             ★ 不是"删除"，也不会清掉任何历史。 -->
+                        <Button x:Name="NewChatButton"
+                                Grid.Column="3"
+                                Padding="6,3"
+                                VerticalAlignment="Top"
+                                Background="Transparent"
+                                BorderThickness="0"
+                                Click="NewChat_Click"
+                                ToolTipService.ToolTip="{x:Bind L('report.newChat')}">
+                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                <SymbolIcon Symbol="Add" />
+                                <TextBlock Text="{x:Bind L('report.newChat')}" FontSize="12" />
+                            </StackPanel>
+                        </Button>
+
+                        <!-- 周报设置：定时生成（每天几点） -->
+                        <Button x:Name="ReportSettingButton"
+                                Grid.Column="4"
+                                Padding="6,3"
+                                VerticalAlignment="Top"
+                                Background="Transparent"
+                                BorderThickness="0"
+                                ToolTipService.ToolTip="{x:Bind L('report.setting')}">
+                            <SymbolIcon Symbol="Setting" />
+
+                            <Button.Flyout>
+                                <!-- ★ 固定宽度：内容放得下就不会冒出滚动条（要求"不要滑块"） -->
+                                <Flyout x:Name="ReportSettingFlyout" Placement="Bottom">
+                                    <StackPanel Spacing="12" Width="300" Padding="4,2,4,2">
+                                        <TextBlock Text="{x:Bind L('report.setting')}"
+                                                   Style="{StaticResource HyValueStyle}" />
+
+                                        <TextBlock Text="{x:Bind L('report.settingHint')}"
+                                                   FontSize="12"
+                                                   TextWrapping="Wrap"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+
+                                        <ToggleSwitch x:Name="ReportAutoSwitch"
+                                                      Header="{x:Bind L('report.settingAuto')}"
+                                                      Toggled="ReportAuto_Toggled" />
+
+                                        <TimePicker x:Name="ReportTimePicker"
+                                                    Header="{x:Bind L('report.settingTime')}"
+                                                    ClockIdentifier="24HourClock"
+                                                    SelectedTimeChanged="ReportTime_Changed" />
+                                    </StackPanel>
+                                </Flyout>
+                            </Button.Flyout>
+                        </Button>
+
+                        <!-- ★ 复制周报（Astra）：把当前正文整段复制到剪贴板，
+                             一键粘贴到家长群 / 给领导，不用再手动重打一遍。 -->
+                        <Button Grid.Column="5"
+                                Click="CopyReport_Click"
+                                Padding="6,3"
+                                VerticalAlignment="Top"
+                                Background="Transparent"
+                                BorderThickness="0"
+                                ToolTipService.ToolTip="{x:Bind L('report.copy')}">
+                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                <SymbolIcon Symbol="Copy" />
+                                <TextBlock Text="{x:Bind L('report.copy')}" FontSize="12" />
+                            </StackPanel>
+                        </Button>
+
+                        <!-- 关掉这个悬浮窗（面板内容留着，下次点按钮还在）。
+                             ★ 以前它是"把右边那一列收成 40 宽竖条"，现在窗口本身就是开合单位。 -->
+                        <Button Grid.Column="6"
+                                Click="CloseReport_Click"
+                                Padding="6,3"
+                                VerticalAlignment="Top"
+                                Background="Transparent"
+                                BorderThickness="0"
+                                ToolTipService.ToolTip="{x:Bind L('report.collapse')}">
+                            <SymbolIcon Symbol="Cancel" />
+                        </Button>
+                    </Grid>
+
+                    <!-- 对话记录：最新那份周报铺在最上面，之后就是老师与 DeepSeek 的来回。
+                         气泡由代码生成 —— 老师在**右**、DeepSeek 在**左**（见 AppendReportBubble）。 -->
+                    <ScrollViewer x:Name="ReportScroll" Grid.Row="1" Padding="10,8">
+                        <StackPanel x:Name="ReportChatHost" Spacing="10" />
+                    </ScrollViewer>
+
+                    <!-- ★ 空对话时的"占位"：DeepSeek 图标摆在聊天区**正中间**，
+                         下面一行小字说明能问什么（内容由代码填，见 ShowReportWelcome）。
+                         ★ 为什么要单独一块：正常气泡是**左对齐**的，新开一段空白对话时
+                           屏幕上只有左下角孤零零一条，看着像"内容没出来"。
+                         ★ IsHitTestVisible=False：它只是装饰，别把滑动手势挡住。
+                         ★ 一有真内容就整块收起来（见 AppendReportBubble）。 -->
+                    <StackPanel x:Name="ReportWelcome"
+                                Grid.Row="1"
+                                Visibility="Collapsed"
+                                IsHitTestVisible="False"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                Spacing="10" />
+
+                    <!-- 底部：输入框 + 发送。
+                         ★ Enter 就是发送（见 ReportInput_KeyDown）。
+                           AcceptsReturn="False" 是这个行为的关键：输入框是**单行**的，
+                           TextBox 自己不会插入换行 —— 否则它会先换行、我们的拦截才轮到，
+                           结果就是"按一次 Enter，换了一行又发出去"。
+                           长文本靠 TextWrapping 折行显示，不影响 Enter 发送。
+                         ★ 发送中按钮禁用；想手动要一份新周报，点标题栏那个刷新图标。 -->
+                    <Grid Grid.Row="2"
+                          Padding="8"
+                          ColumnSpacing="6"
+                          BorderBrush="{ThemeResource HyDividerBrush}"
+                          BorderThickness="0,1,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <TextBox x:Name="ReportInput"
+                                 Grid.Column="0"
+                                 PlaceholderText="{x:Bind L('report.chatPlaceholder')}"
+                                 TextWrapping="Wrap"
+                                 AcceptsReturn="False"
+                                 MaxHeight="88"
+                                 KeyDown="ReportInput_KeyDown" />
+
+                        <Button x:Name="ReportSendButton"
+                                Grid.Column="1"
+                                Click="ReportSend_Click"
+                                VerticalAlignment="Bottom"
+                                ToolTipService.ToolTip="{x:Bind L('report.send')}">
+                            <SymbolIcon Symbol="Send" />
+                        </Button>
+                    </Grid>
+                </Grid>
+        </Grid>
+
+        <!-- 底部那条：左边是「撤销上一步」，右下角只留一条**细的**表格缩放。
+             ★ 它在表格区**之外**（Grid.Row=3），缩放的是表格本身，这条不受影响。
+             ★ 这一条刻意压得很薄：行高由滑块自己决定（24px），
+               所以不会为了容纳缩放控件而把下方边框垫高。
+             ★★ 消息条**已经挪走**（2026-10 按用户要求）→ 见上面的 PageInfo（右上角浮层）：
+                它原来就在这一条的中间那一列，折行时会把这一条撑高、压着表格下沿。
+
+             ★★ 底色 = **侧栏那一个**（2026-10 按用户要求"跟侧栏一样、跟侧栏同步"）：
+                 背景直接引用 `NavigationViewDefaultPaneBackground` —— 这就是 WinUI 给
+                 NavigationView 侧栏（`PaneDisplayMode="LeftCompact"` 那条窄栏，
+                 见 MainWindow.xaml）用的**同一个主题画刷**：
+                   · 所以颜色天然一致，不是"我写一个看起来差不多的色值"；
+                   · 它是 ThemeResource：切换浅色 / 深色主题时**跟着侧栏一起变**
+                     （双方都指向同一个键，永远同步）；
+                   · 外面包一层 Border 是为了让这条**铺满整宽**（原来那个 Grid 自己带
+                     16 的左右外边距，上了底色会出现左右两条空白，看着不像一条栏）。
+                     内容的内边距原样保留在里层 Grid 上 —— 位置一个像素都没动。 -->
+        <Border Grid.Row="3"
+                Background="{ThemeResource NavigationViewDefaultPaneBackground}"
+                BorderBrush="{ThemeResource HyDividerBrush}"
+                BorderThickness="0,1,0,0">
+            <Grid Margin="16,2,16,4" ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+                <!-- ★ 第 0 列留给「撤销上一步」：学生端才显示（见构造函数与 StepCellValue）。 -->
+                <ColumnDefinition Width="Auto" />
+                <!-- ★ 中间这列现在只起"把缩放推到右边"的作用（消息条挪走后它没有内容）。 -->
+                <ColumnDefinition Width="*" />
+                <!-- ★ 2026-11-27：学生端的「反馈」按钮（右下角，只在学生面板显示）。 -->
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <!-- ★★ 「撤销上一步」（2026-10 加，学生端/触摸场景）：
+                 在一体机上点错是常事（手抖、点隔壁行）。再点一次反方向并不是同一样东西 ——
+                 那会多记一条流水与缘由记录，事后谁看都像"这个人真的被加了又减"。
+                 这里直接**把刚才那一步撤回去**：分回到原值、流水按相反方向记一条，
+                 10 秒内有效（见 StepCellValue / UndoStep_Click）。
+                 ★ 命令式文案里带上"撤销了什么"，点之前就看得清。 -->
+            <Button x:Name="UndoStepButton"
+                    Grid.Column="0"
+                    Click="UndoStep_Click"
+                    MinHeight="36"
+                    Padding="12,4"
+                    VerticalAlignment="Center"
+                    Visibility="Collapsed">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                              Glyph="&#xE7A7;"
+                              FontSize="14" />
+                    <TextBlock x:Name="UndoStepText" FontSize="14" />
+                </StackPanel>
+            </Button>
+
+            <!-- ★ 消息条原来就在这里（Grid.Column="1"）—— 2026-10 挪到了右上角，
+                 见上面的 PageInfo（那一处带说明）。 -->
+
+
+            <!-- 缩放控件：只有班主任端用。
+                 ★★ 学生端（教室一体机）由构造里整组藏起来，改成**按屏幕自动选档**
+                    （见 ClassQuantPage 的 StudentMode 分支与 TableZoomForScreen）：
+                    站着操作的班长不需要、也不该去调这个 —— 滑杆细分，在触摸屏上根本按不准，
+                    而且学生把缩放改乱了，谁也说不清"表格怎么变小了"。
+                 ★ 藏起来不等于少一行：整个 Grid 收起后，底部那条只剩左侧消息条。 -->
+            <Grid x:Name="ZoomGroup"
+                  Grid.Column="1"
+                  ColumnSpacing="6"
+                  HorizontalAlignment="Right"
+                  VerticalAlignment="Center">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <!-- 缩小：原生 Fluent 图标字体（Segoe Fluent Icons）里的官方字形
+                     E738 = Subtract（减号），和 Windows 11 自己的图标按钮同一个字体，
+                     不是自绘图形、也不是拿文字冒充图标。 -->
+                <Button Grid.Column="0" Click="ZoomOut_Click"
+                        Width="32" Height="32" Padding="0"
+                        CornerRadius="4"
+                        VerticalAlignment="Center"
+                        ToolTipService.ToolTip="{x:Bind L('sheet.zoomOut')}">
+                    <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                              Glyph="&#xE738;" FontSize="16" />
+                </Button>
+
+                <!-- ★ 对齐：滑块**不加 Height**，就用模板自己的 32px。
+                     之前把它压成 24px 试过 —— 实测轨道比两个按钮低 4.5px：
+                     Slider 的控件模板是按 32px 排的，压矮等于从顶上截断，
+                     轨道就跟着往下挪了。现在三者都是模板自然高度 32，
+                     再各自 VerticalAlignment="Center"，中线严格在同一条线上。
+                     这条路刻意用 Grid 而不是 StackPanel：Grid 里每个子元素各自按行高居中，
+                     将来谁再改高度也不会把另外两个带偏。 -->
+                <Slider x:Name="ZoomSlider"
+                        Grid.Column="1"
+                        Width="108"
+                        VerticalAlignment="Center"
+                        Minimum="50"
+                        Maximum="200"
+                        StepFrequency="10"
+                        Value="100"
+                        ValueChanged="ZoomSlider_ValueChanged"
+                        ToolTipService.ToolTip="{x:Bind L('sheet.zoom')}" />
+
+                <!-- 放大：E710 = Add（加号） -->
+                <Button Grid.Column="2" Click="ZoomIn_Click"
+                        Width="32" Height="32" Padding="0"
+                        CornerRadius="4"
+                        VerticalAlignment="Center"
+                        ToolTipService.ToolTip="{x:Bind L('sheet.zoomIn')}">
+                    <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                              Glyph="&#xE710;" FontSize="16" />
+                </Button>
+
+                <TextBlock Grid.Column="3" x:Name="ZoomText" Text="100%"
+                           Width="36" FontSize="12" Opacity="0.8"
+                           TextAlignment="Right" VerticalAlignment="Center" />
+            </Grid>
+
+            <!-- ==================== 右下角：「开发人员 | 主要贡献者」（2026-11-27 按用户要求） ====================
+                 ★ 位置：底部这一条（表格缩放滑块所在的长条）的**最右侧**，紧挨着缩放百分比。
+                 ★ 纯原生 Button：底色与描边都去掉，只留一行小字；点它 → 整页进入黑底名单
+                   （那一层是 PageRoot 最后一个孩子，见文件末尾的 CreditsLayer）。
+                 ★ 不加在 ZoomGroup 里：学生端会把 ZoomGroup 整组收起，
+                   入口若放进去就跟着消失了。 -->
+            <Button x:Name="CreditsButton"
+                    Grid.Column="2"
+                    Click="Credits_Click"
+                    Padding="4,2"
+                    Background="Transparent"
+                    BorderThickness="0"
+                    VerticalAlignment="Center"
+                    ToolTipService.ToolTip="{x:Bind L('credits.linkTip')}">
+                <TextBlock Text="{x:Bind L('credits.link')}"
+                           FontSize="12"
+                           Opacity="0.7" />
+            </Button>
+            </Grid>
+        </Border>
+
+        <!-- ==================== 开发者名单层（铺满整页，默认收起） ====================
+             ★ 放在 PageRoot 的**最后一个孩子**上：最后声明 = 画在最上面，
+               一露出来就把工具条、表格、底部缩放条全盖住（就是"整页变黑"）。
+             ★ 内容与行为全在 Views/CreditsPanel 里：黑底、一屏名单、片尾曲、
+               右上角「返回 / 关闭音乐」。返回（或 Esc）收起这一层，
+               露出**原来的界面**（用户就在这一页点开的）。
+             ★ ZIndex 9600：高于标记遮罩(9000)、页内浮层(8800)，不会被它们压住。 -->
+        <views:CreditsPanel x:Name="CreditsLayer"
+                             Grid.RowSpan="4"
+                             Canvas.ZIndex="9600"
+                             Visibility="Collapsed" />
+    </Grid>
+</Page>

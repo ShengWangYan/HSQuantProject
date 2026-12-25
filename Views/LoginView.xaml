@@ -1,0 +1,1478 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="HensieyeQuant.Views.LoginView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:views="using:HensieyeQuant.Views"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d">
+
+    <!-- 登录面板：注册 / 验证邮箱 / 登录 / 找回口令 四个面板共用这一个界面。
+         切换面板用 Visibility，不走 Frame 导航 —— 整个流程只有一屏，
+         导航栈反而会带来"后退到哪一页"这种没必要的状态。
+
+         ★ 它是主窗口里的**一层**（UserControl），不是一个独立窗口：
+           窗口的标题栏、材质、尺寸、位置、图标全部由 MainWindow 统一负责。 -->
+    <!-- ★ 背景：跟随深浅色主题的纯色（系统基础背景色），与主窗口 RootGrid 一致。
+         2026-12 按用户要求移除原强调色渐变与 3D 背景，避免深色模式下黑字压在深色底上。 -->
+    <!-- ★ Margin 上 40：登录层铺满整窗，顶部自绘标题栏叠在它上面。
+         内容整体下移，品牌、语言按钮和表单都不会被标题栏盖住。 -->
+    <Grid x:Name="RootGrid"
+          Margin="0,40,0,0"
+          Background="{ThemeResource SolidBackgroundFillColorBaseBrush}">
+
+        <ScrollViewer x:Name="LegacyHost"
+                      Visibility="Collapsed"
+                      VerticalScrollBarVisibility="Hidden"
+                      HorizontalScrollMode="Disabled">
+            <!-- ★ 上下内边距与间距刻意收紧：一是登录面板是固定高度（见下面的 PanelHost），
+                 二是在 1366×768 这种教室里很常见的屏幕上，整屏内容要能一屏放下，
+                 不能逼着用户滚动才能看见"登录 / 注册"按钮。 -->
+            <!-- ★★ 2026-10 按用户要求收紧整列：外圈内边距 24,20 → 20,14、块与块之间 12 → 8 ——
+                 1366×768 的一体屏（教室里常见）上一屏放下的余量更足，
+                 也让登录卡片离上下的空当小一点。 -->
+            <!-- ★ 2026-10 按用户要求收窄整列（440 → 400）：配合对话区改成固定高度，
+                 登录这一屏整体更紧凑。 -->
+            <StackPanel MaxWidth="400"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Padding="20,14"
+                        Spacing="8">
+
+                <!-- ==================== 加载提示（登录页不再放动图） ====================
+                     ★★ 2026-10 按用户要求：把登录页正中间那张动图
+                        （views:LoadingIcon + UseSplash=True → black-rainbow-cat.gif）**移除**。
+                     ★ 但"正在登录… / 正在注册…"那句话是**有用**的（用户要知道点完之后在等）——
+                       它原来挂在动图的 Caption 上，这里改成一段纯文字接住它
+                       （见 LoginView.xaml.cs 的 SetBusy：写 BusyText.Text）。
+                     ★ 不动图之后这句平时是空的，所以不会在界面上留一条空白。 -->
+                <!-- BusyText 已挪到表单上方的浮层，这里留空壳以免旧列再占位置。 -->
+
+
+                <!-- ==================== 品牌区（登录页不再显示标题文字） ====================
+                     ★★ 2026-10 按用户要求：登录界面上的**文字也去掉** ——
+                        原来这里有一句产品名（'about.product'），现已移除。
+                     ★ 下面这个 SubtitleText **保留**，但初始值是空串：
+                        · 登录页它一直是空的（见 LoginView.xaml.cs 的 Show 里那个 `: ""`）；
+                        · 只有注册 / 验证邮箱 / 找回口令 / 扫码那几张面板才会写一句话 ——
+                          那几句是**操作提示**（例如扫码那张要说明"先去网页登录"），不是装饰。
+                     ★ 初始值写成 Text=""（而不是绑 login.subtitle）：
+                       否则在 Show() 第一次被调用之前，这行会先把那句副标题显出来一下。 -->
+                <!-- SubtitleText 已挪到验证邮箱表单。 -->
+
+                <!-- ★★ 2026-11-27 按用户要求：提示条**搬出这一列**了 ——
+                     这一列整体垂直居中，提示条夹在副标题与卡片之间，
+                     一出现就停在屏幕**正中间**，还会把卡片往下顶。
+                     现在它是 RootGrid 上的一个浮层，贴在**顶部空白区**，
+                     见文件末尾（CreditsPanel 之前）的 Notice。 -->
+
+                <!-- ==================== 四个面板的公共位置 ====================
+                     ★ 四个面板**叠在同一个格子里**（同一个 Grid 单元），同一时刻只有一个
+                       是 Visible —— 这样它们占的是同一块位置，切换时不会互相挤。
+                     ★ 高度在第一次加载时量出来写死（见 LoginView.xaml.cs 的 FixPanelSize）：
+                       注册面板最高（4 个输入框），登录面板最矮，如果各按各的自然高度排，
+                       每切一次面板卡片就跟着变高变矮，整层界面上下跳 —— 现在四个面板
+                       永远是同一个尺寸，窗口怎么缩放也不变。 -->
+                <Grid x:Name="PanelHost">
+
+                    <!-- ==================== 登录 ==================== -->
+                    <!-- ★★ 2026-10 按用户要求：这张卡内边距 20→16、行距 14→10（更紧凑）。
+                         ★ 但要清楚：卡片的**可见高度**由"最高的那个面板"决定
+                           （见 LoginView.xaml.cs 的 FixPanelSize：量四张取最高，注册那张 4 个输入框最高）
+                           —— 只收这一张不会让它变矮，多余的空间会分到上下两边。
+                           要整体变矮，得把注册 / 验证 / 找回三张也一起收紧。 -->
+                    <!-- ★★ 2026-10 按用户要求：**这一屏（打字机问答 + 黑线的口令登录）不再露面** ——
+                         登录层的第一屏改成了「请选择你的操作」+ 三项操作（见下面的 MenuLayer）。
+                         ★ 控件与整套逻辑都**留着没删**：接管它的代码（ResetChat / SetLoginStep /
+                           LoginSend_Click / Login_Click …）一个字都没动，只是没人再把它摆出来。
+                           要接回来：给 Show 传 login: true 即可（见 LoginView.xaml.cs 的 Show）。
+                         ★ Visibility="Collapsed" 是**默认值**（不是"某处会把它打开"）——
+                           这样即便 Show 没被调用过，首屏也不会先闪一下它。 -->
+                    <Border x:Name="LoginPanel" Padding="16" Background="Transparent" BorderThickness="0"
+                            Visibility="Collapsed">
+                        <!-- ★★ 对话式登录（2026-10 按用户要求，照卡巴斯基那种"一问一答"）：
+                             一次只问一件事 —— 先问账号，答了才问口令；答过的账号变成上面那条小结，
+                             点小结后面的「改」可以退回去改。
+                             ★ 逻辑一行没改：还是那两个输入框（LoginIdentifier / LoginPassword）
+                               和那个登录按钮（Login_Click），只是不再一次全摆出来 ——
+                               切换看 LoginView.xaml.cs 的 SetLoginStep。
+                             ★ 两句提问直接复用现有词条（login.identifier / login.password），
+                               没有新增翻译键；按钮上那两个中文（继续 / 改）是第一步先写死的，
+                               等这套流程定下来再补词条。 -->
+                        <StackPanel Spacing="10" VerticalAlignment="Center">
+
+                            <!-- ★★ 聊天式登录（2026-10 按用户要求）：
+                                 这一层就是一个**对话窗** —— 系统的话靠左、用户的话靠右，
+                                 底部一条输入框 + 发送（回车即发送），一步一步问：账号 → 口令。
+                                 ★ 两个输入框（LoginIdentifier / LoginPassword）叠在输入条的同一格里、
+                                   靠 Visibility 一次只露一个 —— 名字没变，
+                                   所以真正的登录逻辑（Login_Click）**一个字都不用改**。
+                                 ★ 气泡由 LoginView.xaml.cs 的 AppendBubble 生成（走主题画刷）。 -->
+                            <!-- ★★ 2026-10 按用户要求：
+                                 ① "缩小登录界面" —— 对话区从"最多 240"改成**固定 200**，
+                                    卡片高度随之变矮（它是卡片里最高的那一块）；
+                                 ② "对话窗口用到登录界面全局" —— 这一块就是卡片的主体：
+                                    上面占满对话、下面固定一条输入框，中间不再留空白。 -->
+                            <ScrollViewer x:Name="ChatScroll"
+                                          Height="200"
+                                          VerticalScrollBarVisibility="Auto"
+                                          HorizontalScrollMode="Disabled">
+                                <StackPanel x:Name="ChatBubbles" Spacing="8" />
+                            </ScrollViewer>
+
+                            <!-- ★★ 2026-10 按用户要求：这一屏（聊天式登录）已经不再露面，
+                                 所以它的两个输入框（LoginIdentifier / LoginPassword）**搬去了
+                                 右侧那张表单**（见下面 LoginFormLayer，按名字挪的，代码里引用一处没改）。
+                                 ★ 这里只剩那个"发送"按钮（连同它的名字 LoginButton：SetBusy 那边
+                                   还认得它）。整块 ComposerRow 保留着，是因为 RevealComposer
+                                   还在往里设 Opacity —— 将来把这一屏接回来，结构还是完整的。 -->
+                            <Grid x:Name="ComposerRow" ColumnSpacing="8" Opacity="0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+
+                                <!-- ★ 名字就叫 LoginButton（而不是 LoginSendButton）：
+                                     登录过程中 SetBusy(...) 会拿这个控件去置灰/恢复，
+                                     沿用原名 = 那两处调用一个字都不用改。 -->
+                                <Button x:Name="LoginButton"
+                                        Grid.Column="1"
+                                        Style="{StaticResource AccentButtonStyle}"
+                                        MinWidth="0"
+                                        Padding="14,4"
+                                        Click="LoginSend_Click"
+                                        ToolTipService.ToolTip="{x:Bind L('login.signIn')}">
+                                    <SymbolIcon Symbol="Send" />
+                                </Button>
+                            </Grid>
+
+                            <!-- 底部那排入口（注册 / 忘记口令 / 扫码）不分步骤，始终在这儿 -->
+                            <StackPanel Orientation="Horizontal"
+                                        Spacing="6"
+                                        HorizontalAlignment="Center">
+                                <HyperlinkButton Content="{x:Bind L('login.registerLink')}" Click="ShowRegister_Click" />
+                                <TextBlock Text="·"
+                                           VerticalAlignment="Center"
+                                           Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                                <HyperlinkButton Content="{x:Bind L('login.forgotLink')}" Click="ShowForgot_Click" />
+                                <TextBlock Text="·"
+                                           VerticalAlignment="Center"
+                                           Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                                <!-- ★ 扫码登录（2026-10 新增）：网页上先登录，再扫这里这个码 -->
+                                <HyperlinkButton Content="{x:Bind L('login.qrLink')}" Click="ShowQr_Click" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- ==================== 扫码登录（2026-10 新增） ====================
+                         ★ 流程：网页上先登录自己的账号 → 点网页顶部的「扫码」图标 →
+                           扫下面这个二维码 → 在网页上点「确认登录」→ 本机就登进去了。
+                         ★ 二维码是**服务端算好的 0/1 矩阵**（见 app/api.py 的 /auth/qr/create）：
+                           桌面端不引任何二维码库，只按矩阵画格子（见 DrawQr）。
+                         ★ 这下面是"手输编号"那条退路：摄像头不方便时可以直接在网页上输它
+                           （服务端没装 qrcode 库时也走这条路，见 _qr_matrix）。 -->
+                    <!-- ★★ 2026-10 按用户要求：扫码登录也改成"和那两个一样"的右侧表单 ——
+                         二维码画布（QrCanvas）、编号（QrCodeText）、状态行（QrStatusText）
+                         与那两个文字链接整块**搬去了** QrFormLayer，名字一个没改：
+                         StartQrAsync / DrawQr / StopQr / QrRefresh_Click 全都照旧。
+                         ★ 这张卡片现在**永不露面**，只留一个空壳当备份。 -->
+                    <Border x:Name="QrPanel"
+                            Style="{StaticResource HyCardStyle}"
+                            Padding="20"
+                            Visibility="Collapsed" />
+
+                    <!-- ==================== 注册 ==================== -->
+                    <!-- ★★ 2026-10 按用户要求压矮卡片 —— 它是最高的那张，卡片高度就由它决定：
+                         内边距 20→14、行距 10→8；并去掉卡内那句标题 ——
+                         页面副标题本来就会写"注册新账号"（见 LoginView.xaml.cs 的 Show
+                         → SubtitleText = login.subtitle.register），同一句话在卡片里再写一遍
+                         纯属占地方（这一行省下约 38px）。 -->
+                    <Border x:Name="RegisterPanel"
+                            Style="{StaticResource HyCardStyle}"
+                            Padding="14"
+                            Visibility="Collapsed">
+                        <StackPanel Spacing="8" VerticalAlignment="Center">
+                            <!-- ★★ 2026-10 按用户要求：注册这一屏改成"与登录一样"的右侧表单，
+                                 四个输入框（RegUsername / RegEmail / RegPassword / RegPassword2）
+                                 以及那个注册按钮（RegisterButton）都**搬去了** RegisterFormLayer。
+                                 ★ 名字一个没改 —— 于是 Register_Click 里的校验、提交、
+                                   "正在注册…"的置灰（SetBusy 认的就是 RegisterButton）全都照旧，一行没动。
+                                 ★ 这张卡片现在**永不露面**，只留这一句说明当备份：
+                                   将来要接回来，把搬走的控件挪回这里即可。 -->
+                            <TextBlock Text="{x:Bind L('login.registerNote')}"
+                                       Style="{StaticResource HyCaptionStyle}"
+                                       TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- 验证邮箱控件已挪到 VerifyFormLayer，这里留空壳给旧的量高逻辑。 -->
+                    <Border x:Name="VerifyPanel" Visibility="Collapsed" />
+
+                    <!-- ==================== 找回口令 ==================== -->
+                    <!-- ★★ 2026-10 按用户要求：找回口令也改成"与登录 / 注册一样"的右侧表单，
+                         两步的内容（ForgotStep1 / ForgotStep2，连里面的输入框与按钮）
+                         整块**搬去了** ForgotFormLayer —— 名字一个没改，于是：
+                         · ShowForgot_Click 里那两句步骤开关（Step1 露 / Step2 藏）照旧有效；
+                         · SetBusy 认的 ForgotSendButton / ResetButton 也照旧。
+                         ★ 这张卡片现在**永不露面**（Show 里写死 Collapsed），只留一个空壳当备份：
+                           将来要接回来，把搬走的两个 StackPanel 挪回这里即可。 -->
+                    <Border x:Name="ForgotPanel"
+                            Style="{StaticResource HyCardStyle}"
+                            Padding="20"
+                            Visibility="Collapsed" />
+
+                </Grid>
+
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- ==================== 首屏：请选择你的操作（2026-10 按用户要求） ====================
+             ★ 登录层打开时看到的就是这一屏：
+               打字机打出**黑色**标题「请选择你的操作」→ 停一下 → 下方依次列出三项操作。
+             ★ 它是**铺满整个窗口**的一层（不像那几张卡片只占中间一小块）：
+               外层 Grid 撑满 RootGrid、四周留 48,32 的边距；块内标题与三项都**靠左**、
+               整块**竖向居中** —— "中间靠左一点"= 下面那个 Margin 的右侧留白
+               （280 ≈ 让整块往左挪 140；想再往右就把它改小，一个数的事）。
+             ★ 为什么这一层放在最后（z 序最上面）：它是首屏，任何面板露出来时它一定是藏着的
+               （见 LoginView.xaml.cs 的 Show），所以不会盖住别人。
+             ★ 三项的文案直接用现成词条（login.registerLink / login.forgotLink / login.qrLink），
+               标题那句是**流程定稿前先写死的中文** —— 与原来那句"欢迎你使用HSQuant"
+               同一做法，定了稿再一起补中/英/日/韩。
+             ★ MenuOptions 初始 Opacity=0：三项在标题**打完那一刻**才露出来
+               （见 LoginView.xaml.cs 的 ResetMenu）——"字一个一个出来 → 三项出现"这个节奏。 -->
+        <Grid x:Name="MenuLayer" Padding="48,32,48,32">
+            <!-- ★★ 靠左一点（2026-10 按用户要求）：整块仍是"居中往左挪"的做法 ——
+                 HorizontalAlignment="Center" + 右侧留白 480 ≈ 把整块往左挪 240。
+                 ★ 为什么用"居中 + 右留白"而不是直接 Left：这样在窄窗口 / 宽窗口上
+                   都是"中间偏左"的观感，不会在宽屏上贴到最左边。
+                 ★ 要再往左就往大改这个 480，往右就往小改（一个数的事）。 -->
+            <StackPanel x:Name="MenuColumn"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Margin="0,0,480,0"
+                        Spacing="26">
+
+                <!-- ★★ 标题的位置**从头到尾固定**（2026-10 按用户要求"位置不变"）：
+                     两个 TextBlock 叠在同一个格子里 ——
+                       · MenuTitleGhost：不显示（Opacity=0）但**照常参与排版**，
+                         替"最终那句话"把宽度从第一帧就占住；
+                       · MenuTitle：打字机一个字一个字改它的 Text。
+                     ★ 为什么必须这样做：只有一个 TextBlock 时，字越打越多 → 整块被撑宽，
+                       而整块是**居中**排的（见 MenuColumn）→ 左边缘一边打一边往左挪。
+                       占住宽度之后，整块宽度从头到尾是同一个数，标题与三项都纹丝不动。
+                     ★ TextAlignment="Left" 也不能少：默认是左，但这里显式写出来 ——
+                       居中的话字会从中间往两边长，看着还是在动。
+                     ★ 那句文案**只写在代码里一处**（LoginView.xaml.cs 的 MenuTitleText），
+                       两个控件都由 ResetMenu 赋值，不在 XAML 里再抄一遍。 -->
+                <!-- ★★ 与下面四项**对齐**（2026-10 按用户要求，几轮才收敛）：
+                     ① 四个按钮的 Padding 左边是 12；
+                     ② 2026-10 又给每项**文字左边**加了一个 26 宽的"当前项"箭头槽（20 图标 + 6 间距），
+                        也就是四项**文字**现在从 12 + 26 = 38 开始；
+                     ③ 标题这边补上同样的量（Margin 左），两边文字才落在**同一条竖线**上。
+                     ★★ 为什么写的是 **37** 而不是 38：汉字在字号不同时**侧边距**也不同 ——
+                        34px 粗体的"请"比 22px 的"登"多出约 1px 的左侧留白，
+                        所以标题比按钮文字看着往右偏 1px。减掉这 1px 才是真正对齐。
+                        ★ 若你看着还差 1px：把下面两处 Margin 的第一个数再减 1（改 36）；
+                          若觉得反过来了（标题偏左），就加 1（改 38）—— 只有这一个数要动。
+                     ★ 为什么不去改按钮的 Padding（改成 0 也能对齐）：12 的留白是**手指点的区域**，
+                       一体屏上没有鼠标，可点范围的左边缘多出这 12 更好按。
+                     ★ 占位那个（Ghost）必须**同款**：它要替标题占宽度，宽度不同就白占了。 -->
+                <Grid>
+                    <TextBlock x:Name="MenuTitleGhost"
+                               Opacity="0"
+                               Margin="37,0,0,0"
+                               Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                               FontSize="34"
+                               FontWeight="SemiBold"
+                               TextAlignment="Left" />
+                    <TextBlock x:Name="MenuTitle"
+                               Text=""
+                               Margin="37,0,0,0"
+                               Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                               FontSize="34"
+                               FontWeight="SemiBold"
+                               TextAlignment="Left" />
+                </Grid>
+
+                <!-- ★★ 四项**从上到下依次**出现（2026-10 按用户要求"有加载顺序"）：
+                     每项各自带 Opacity="0"（注意**不是**整块共享一个透明度）——
+                     只有这样才可能一项一项淡入：登录 → 注册新账号 → 忘记口令 → 扫码登录。
+                     ★「登录」这一项就在标题正下方（2026-10 按用户要求），并且**与标题一起出现**：
+                       标题打完那一刻它先淡入（延迟 0），其余三项各晚 140ms 跟上。
+                     ★ 透明度不参与排版：四项从第一帧就占着自己的位置，
+                       所以逐个出现的过程中**没有东西会被挤动**（与标题那条"位置不变"同一个道理）。
+                     ★ 让它们依次出现的是一段 Storyboard（见 LoginView.xaml.cs 的 PlayMenuIntro）：
+                       四段透明度动画、各带 0 / 140 / 280 / 420ms 延迟 —— 不用定时器、不逐帧改属性，
+                       播完自动结束，界面上不留任何还在跑的动作（用户要求"加载完毕后不卡顿"）。 -->
+                <StackPanel x:Name="MenuOptions" Spacing="14">
+                    <!-- ★★ "当前项"提示（2026-10 按用户要求）：
+                         每一项的文字**左边**都留着一个固定的槽（20px 图标位 + 6px 间距 = 26），
+                         哪一项是"打开了右侧内容"的那一项，它槽里就亮起一个**系统原生**右箭头
+                         （Symbol.Forward）；其余三项只是把同一个图标设为 Opacity=0。
+                         ★ 槽**一直占着位置**（用 Opacity 而不是 Visibility/Collapsed）：
+                           所以切换选中项时，四项文字、标题、整块**一个像素都不会挪**
+                           （"不颤动"是前几轮反复要求的一条）。
+                         ★ 槽用 Grid 写死 20×20：图标到底画多大不去依赖它的默认字号，
+                           免得将来换字号时槽跟着变宽、把文字挤走。
+                         ★ 谁亮谁灭由 LoginView.xaml.cs 的 Show 里那四行决定
+                           （MenuLoginMark / MenuRegisterMark / MenuForgotMark / MenuQrMark）。 -->
+                    <!-- 登录：进原来那一屏"账号 + 口令"（打字机问答 + 黑线，见 Show(login: true)）。
+                         ★ 它是 2026-10 按用户要求重新加回来的入口：那一屏被从界面上移除之后，
+                           已注册的老用户除了扫码就没有别的登录方式了（除了注册时自动登录）。
+                         ★ 文案复用现成词条 login.signIn（"登录"），不必新增翻译。 -->
+                    <!-- ★★ 2026-10 按用户要求：**箭头挪到按钮外面**（这一行里、按钮的左边）——
+                         于是鼠标移上来时，那圈"选中 / 悬停"方框只框住**文字按钮**，
+                         不会把左边的箭头一起圈进去（方框永远是按钮自己的大小）。
+                         ★ 文字位置一个像素都没变：箭头 20 + 间距 6 + 按钮左内边距 12 = 38，
+                           与改之前（箭头在按钮里）完全一样 —— 标题那条对齐线照样成立。
+                         ★ 淡入与显隐由**整行**负责（见 LoginView.xaml.cs 的 PlayMenuIntro）：
+                           行整体淡入 → 文字与箭头一起出现。
+                         ★ 代价：箭头那一小块（26px）**不再是可点区域**，它只是"当前项"的指示；
+                           点文字按钮照旧（底下有 48 高的按钮，一体屏上好点）。 -->
+                    <StackPanel x:Name="MenuLoginRow"
+                                Orientation="Horizontal"
+                                Spacing="6"
+                                Opacity="0">
+                        <Grid Width="20" Height="20" VerticalAlignment="Center">
+                            <SymbolIcon x:Name="MenuLoginMark"
+                                        Symbol="Forward"
+                                        Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                        Opacity="0" />
+                        </Grid>
+
+                        <Button x:Name="MenuLoginButton"
+                                Click="MenuLogin_Click"
+                                HorizontalAlignment="Left"
+                                HorizontalContentAlignment="Left"
+                                MinHeight="48"
+                                Padding="12,6"
+                                Background="Transparent"
+                                BorderThickness="0">
+                            <TextBlock Text="{x:Bind L('login.signIn')}"
+                                       Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                       FontSize="22" />
+                        </Button>
+                    </StackPanel>
+
+                    <!-- ★ 同「登录」那一条（见上）：箭头在按钮**外面**，悬停方框只框文字 -->
+                    <StackPanel x:Name="MenuRegisterRow"
+                                Orientation="Horizontal"
+                                Spacing="6"
+                                Opacity="0">
+                        <Grid Width="20" Height="20" VerticalAlignment="Center">
+                            <SymbolIcon x:Name="MenuRegisterMark"
+                                        Symbol="Forward"
+                                        Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                        Opacity="0" />
+                        </Grid>
+
+                        <Button x:Name="MenuRegisterButton"
+                                Click="ShowRegister_Click"
+                                HorizontalAlignment="Left"
+                                HorizontalContentAlignment="Left"
+                                MinHeight="48"
+                                Padding="12,6"
+                                Background="Transparent"
+                                BorderThickness="0">
+                            <TextBlock Text="{x:Bind L('login.registerLink')}"
+                                       Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                       FontSize="22" />
+                        </Button>
+                    </StackPanel>
+
+                    <!-- ★ 同「登录」那一条（见上）：箭头在按钮**外面**，悬停方框只框文字 -->
+                    <StackPanel x:Name="MenuForgotRow"
+                                Orientation="Horizontal"
+                                Spacing="6"
+                                Opacity="0">
+                        <Grid Width="20" Height="20" VerticalAlignment="Center">
+                            <SymbolIcon x:Name="MenuForgotMark"
+                                        Symbol="Forward"
+                                        Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                        Opacity="0" />
+                        </Grid>
+
+                        <Button x:Name="MenuForgotButton"
+                                Click="ShowForgot_Click"
+                                HorizontalAlignment="Left"
+                                HorizontalContentAlignment="Left"
+                                MinHeight="48"
+                                Padding="12,6"
+                                Background="Transparent"
+                                BorderThickness="0">
+                            <TextBlock Text="{x:Bind L('login.forgotLink')}"
+                                       Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                       FontSize="22" />
+                        </Button>
+                    </StackPanel>
+
+                    <!-- ★ 同「登录」那一条（见上）：箭头在按钮**外面**，悬停方框只框文字 -->
+                    <StackPanel x:Name="MenuQrRow"
+                                Orientation="Horizontal"
+                                Spacing="6"
+                                Opacity="0">
+                        <Grid Width="20" Height="20" VerticalAlignment="Center">
+                            <SymbolIcon x:Name="MenuQrMark"
+                                        Symbol="Forward"
+                                        Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                        Opacity="0" />
+                        </Grid>
+
+                        <Button x:Name="MenuQrButton"
+                                Click="ShowQr_Click"
+                                HorizontalAlignment="Left"
+                                HorizontalContentAlignment="Left"
+                                MinHeight="48"
+                                Padding="12,6"
+                                Background="Transparent"
+                                BorderThickness="0">
+                            <TextBlock Text="{x:Bind L('login.qrLink')}"
+                                       Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                       FontSize="22" />
+                        </Button>
+                    </StackPanel>
+                </StackPanel>
+            </StackPanel>
+        </Grid>
+
+        <!-- ==================== 顶部那行 "HSQuant" 的描线动画（2026-10 按用户要求） ====================
+             ★ 位置：**登录界面顶部居中**（离上边 26）。
+             ★ 时机：它是**最先播**的 —— 播完之后，下方那列文字（请选择你的操作 + 四项操作）
+               才开始加载（见 LoginView.xaml.cs 的 Show → PlayBrandIntro(ResetMenu)）。
+               ★ 而且**整个运行期只播一次**：登录过、又退出账号回到登录层时不再重播。
+             ★ 这里只留一个**空的 Canvas**：7 个字母的矢量路径由代码从 LoginBrandGlyphs
+               （生成出来的字形数据，见那个文件的说明）搭进去 ——
+               几 KB 的路径数据不进 XAML，也不影响这个文件的可读性。
+             ★ 画布尺寸在代码里按数据设（尺寸就写在 LoginBrandGlyphs 里）：
+               不在这写死，换字号重新生成数据后自动跟着变 ——
+               想让它更大/更小，改生成脚本里的字号重跑一次即可（矢量数据，放多大都不糊）。 -->
+        <!-- ★★ 姿态（2026-10 按用户要求）：**先正中间，描完之后再挪到上方中间**。
+             · 这里写的是**起始**位置：VerticalAlignment="Center"、不留边距 → 屏幕正中。
+             · 描线 + 上墨播完后，代码会把整块往上移（位移动画），到位后再把布局本身
+               改成"钉在顶部、离上边 26"（VerticalAlignment="Top" + Margin 26）——
+               这样之后窗口缩放 / 最大化，它仍然待在顶部，不会带着位移偏移。
+             · 位移量与"何时动手"都在 PlayBrandIntro 里；上面这条也只是起始姿态，
+               播过一次之后（本次运行不再重播）它就一直待在顶部。 -->
+        <Canvas x:Name="BrandCanvas"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                IsHitTestVisible="False" />
+
+        <!-- 忙碌提示：浮在品牌下方，不挤动表单。 -->
+        <TextBlock x:Name="BusyText"
+                   HorizontalAlignment="Center"
+                   VerticalAlignment="Top"
+                   Margin="0,124,0,0"
+                   TextAlignment="Center"
+                   TextWrapping="Wrap"
+                   MaxWidth="420"
+                   Style="{StaticResource HyCaptionStyle}" />
+
+        <!-- ==================== 登录表单（2026-10 按用户要求） ====================
+             ★ 点首屏那项「登录」之后出现在**右侧**：账号输入框、口令输入框、登录按钮。
+             ★ 界面上**只有文字与输入框**：没有卡片、没有底色、没有边框 ——
+               标签就是两行黑字，输入框就是两条**黑色横线**。
+             ★★ 点进去**不出方框**：WinUI 的输入框在悬停 / 聚焦 / 按下时会自己换背景与边框色，
+                只设控件上的 Background / BorderBrush 是压不住它们的 —— 模板真正用的是
+                下面 Resources 里那几支"笔"。把它们全部覆盖成"透明底 + 黑线，
+                聚焦时也还是 0,0,0,2 的一条线"，再关掉系统那圈焦点虚线框
+                （UseSystemFocusVisuals="False"），于是点进去与没点进去**看起来一模一样**。
+             ★ 这两个输入框（LoginIdentifier / LoginPassword）是从聊天那一屏**搬**过来的
+                （名字没改）—— 所以 Login_Click 里的校验、记住账号、错误提示全都照旧，
+                回车直接登录（见构造函数里那两行 KeyDown）。
+             ★ 靠右摆（HorizontalAlignment="Right"）：左边还留着首屏那几项操作，
+               所以是"点一下 → 右边长出表单"，两边同时看得见。 -->
+        <Grid x:Name="LoginFormLayer" Padding="32,0,32,0" Margin="0,128,0,68" Visibility="Collapsed">
+            <ScrollViewer VerticalScrollBarVisibility="Hidden"
+                          HorizontalScrollBarVisibility="Disabled"
+                          HorizontalScrollMode="Disabled"
+                          SizeChanged="FormScroll_SizeChanged">
+            <StackPanel HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Width="420"
+                        Spacing="10">
+
+                <TextBlock Text="{x:Bind L('login.sparkTitle')}"
+                           Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                           FontSize="24"
+                           FontWeight="SemiBold"
+                           TextAlignment="Center"
+                           HorizontalAlignment="Center" />
+
+                <TextBlock Text="{x:Bind L('login.identifier')}"
+                           Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                           FontSize="13" />
+
+                <TextBox x:Name="LoginIdentifier"
+                         MinHeight="52"
+                         Padding="18,10,18,10"
+                         FontSize="20"
+                         VerticalContentAlignment="Center"
+                         CornerRadius="0"
+                         Background="Transparent"
+                         BorderThickness="1.5"
+                         BorderBrush="{ThemeResource TextFillColorPrimaryBrush}"
+                         Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                         PlaceholderText=""
+                         UseSystemFocusVisuals="False">
+                    <TextBox.Resources>
+                        <SolidColorBrush x:Key="TextControlBackground" Color="Transparent" />
+                        <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent" />
+                        <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent" />
+                        <SolidColorBrush x:Key="TextControlBackgroundDisabled" Color="Transparent" />
+                        <SolidColorBrush x:Key="TextControlBorderBrush" Color="{ThemeResource TextFillColorPrimary}" />
+                        <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="{ThemeResource TextFillColorPrimary}" />
+                        <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="{ThemeResource TextFillColorPrimary}" />
+                        <SolidColorBrush x:Key="TextControlBorderBrushDisabled" Color="{ThemeResource TextFillColorPrimary}" />
+                        <SolidColorBrush x:Key="TextControlForeground" Color="{ThemeResource TextFillColorPrimary}" />
+                        <SolidColorBrush x:Key="TextControlForegroundPointerOver" Color="{ThemeResource TextFillColorPrimary}" />
+                        <SolidColorBrush x:Key="TextControlForegroundFocused" Color="{ThemeResource TextFillColorPrimary}" />
+                        <Thickness x:Key="TextControlBorderThemeThickness">1.5</Thickness>
+                        <Thickness x:Key="TextControlBorderThemeThicknessFocused">1.5</Thickness>
+                    </TextBox.Resources>
+                </TextBox>
+
+                <TextBlock Text="{x:Bind L('login.password')}"
+                           Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                           FontSize="13" />
+
+                <!-- ★★ "查看口令"（2026-10 按用户要求，两轮才成）：
+                     先把 PasswordBox 自带的显示按钮打开（PasswordRevealMode="Visible"），
+                     但它在本页这套"透明底 + 黑线"的重写下**没有露出来** ——
+                     所以改成：**自己放一颗按钮**，而"显示 / 隐藏口令"这件事仍然交给
+                     PasswordBox 自己做（切换它的 PasswordRevealMode）——
+                     我们只管那颗按钮和它的图标，不去冒充口令框。
+                     ★ 按钮**压在口令框右上**（同一个格子里靠右），这样：
+                       · 口令框底下那条黑线仍然是**整幅宽度**的一条（不会因为按钮而断掉）；
+                       · 它是后加的那一个，所以点在它上面时由它接住，不会顺带把口令框聚焦。
+                     ★ 图标用系统原生的 Symbol（RedEye / Hide），不引任何图片资源。 -->
+                <Grid>
+                    <PasswordBox x:Name="LoginPassword"
+                                 MinHeight="52"
+                                 Padding="18,10,48,10"
+                                 FontSize="20"
+                                 VerticalContentAlignment="Center"
+                                 CornerRadius="0"
+                                 Background="Transparent"
+                                 BorderThickness="1.5"
+                                 BorderBrush="{ThemeResource TextFillColorPrimaryBrush}"
+                                 Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                 PlaceholderText=""
+                                 PasswordRevealMode="Hidden"
+                                 UseSystemFocusVisuals="False">
+                        <PasswordBox.Resources>
+                            <SolidColorBrush x:Key="TextControlBackground" Color="Transparent" />
+                            <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent" />
+                            <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent" />
+                            <SolidColorBrush x:Key="TextControlBackgroundDisabled" Color="Transparent" />
+                            <SolidColorBrush x:Key="TextControlBorderBrush" Color="{ThemeResource TextFillColorPrimary}" />
+                            <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="{ThemeResource TextFillColorPrimary}" />
+                            <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="{ThemeResource TextFillColorPrimary}" />
+                            <SolidColorBrush x:Key="TextControlBorderBrushDisabled" Color="{ThemeResource TextFillColorPrimary}" />
+                            <SolidColorBrush x:Key="TextControlForeground" Color="{ThemeResource TextFillColorPrimary}" />
+                            <SolidColorBrush x:Key="TextControlForegroundPointerOver" Color="{ThemeResource TextFillColorPrimary}" />
+                            <SolidColorBrush x:Key="TextControlForegroundFocused" Color="{ThemeResource TextFillColorPrimary}" />
+                            <Thickness x:Key="TextControlBorderThemeThickness">1.5</Thickness>
+                            <Thickness x:Key="TextControlBorderThemeThicknessFocused">1.5</Thickness>
+                        </PasswordBox.Resources>
+                    </PasswordBox>
+
+                    <Button x:Name="LoginPasswordReveal"
+                            Click="TogglePasswordReveal_Click"
+                            HorizontalAlignment="Right"
+                            VerticalAlignment="Center"
+                            Margin="0,0,8,0"
+                            MinWidth="0"
+                            Padding="6,2"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                            UseSystemFocusVisuals="False">
+                        <!-- ★★ 两态图标（2026-10 按用户要求"口令看不到时要有斜杠"）：
+                             底下是**眼睛**（Symbol.View —— 枚举里确实有的那个），
+                             上面压一条 2px 的斜线；斜线显示 = 口令现在是**看不到**的（圆点）。
+                             ★ 为什么自己画斜线、不换"眼睛带斜杠"的图标：
+                               · WinUI 的 Symbol 枚举里没有这种图（RedEye / Hide 都试不出来）；
+                               · 用 FontIcon 写字体字形码则是**猜**，猜错就是一个方框，
+                                 而为这一条斜线去引图片资源更不值当。
+                             ★ 斜线的显隐由 TogglePasswordReveal_Click 切换（见 LoginView.xaml.cs）：
+                               口令看不到 → 斜线在（现在就是这个初始状态）；看得到 → 斜线收起。 -->
+                        <Grid>
+                            <SymbolIcon Symbol="View" />
+                            <Rectangle x:Name="PasswordRevealSlash"
+                                       Width="2"
+                                       Height="20"
+                                       Fill="{ThemeResource TextFillColorPrimaryBrush}"
+                                       RenderTransformOrigin="0.5,0.5">
+                                <Rectangle.RenderTransform>
+                                    <RotateTransform Angle="45" />
+                                </Rectangle.RenderTransform>
+                            </Rectangle>
+                        </Grid>
+                    </Button>
+                </Grid>
+
+                <StackPanel Spacing="10">
+                    <Button x:Name="LoginFormButton"
+                            Style="{StaticResource AccentButtonStyle}"
+                            HorizontalAlignment="Stretch"
+                            MinHeight="44"
+                            Padding="24,8"
+                            Click="Login_Click">
+                        <!-- ★★ 原生加载动画（2026-10 按用户要求，与扫码那一屏**同一个控件**）：
+                             一圈 WinUI 自带的 ProgressRing —— 转圈这件事全由系统控件负责，
+                             我们一行动画代码都不用写，也不引任何图片资源（见二维码那一屏
+                             QrLoading 的说明，两处是同一套做法）。
+                             ★ Visibility 初始 Collapsed：不转的时候它**不占位置**，
+                               所以按钮平时看上去与原来一模一样（点下去才多出这 16px 的圈）。
+                             ★ 由 SetBusy 开关它（见 LoginView.xaml.cs）：转的这段时间
+                               按钮同时被禁用 —— 点不动是应该的，但**转完一定要停下**
+                               （那个"停下"原来漏了，见 SetBusy / ResetBusy 的说明）。
+                             ★ 颜色用 on-accent 系画刷：这个按钮是强调色底（AccentButtonStyle），
+                               系统强调色画的圈落在上面是看不见的。 -->
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <ProgressRing x:Name="LoginFormLoading"
+                                          Width="16"
+                                          Height="16"
+                                          IsActive="False"
+                                          Visibility="Collapsed"
+                                          IsHitTestVisible="False"
+                                          VerticalAlignment="Center"
+                                          Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+                            <TextBlock Text="{x:Bind L('login.signIn')}"
+                                       VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+
+                    <Grid ColumnSpacing="4">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <HyperlinkButton Grid.Column="0"
+                                         Content="{x:Bind L('login.registerLink')}"
+                                         HorizontalAlignment="Center"
+                                         Click="ShowRegister_Click" />
+                        <HyperlinkButton Grid.Column="1"
+                                         Content="{x:Bind L('login.forgotLink')}"
+                                         HorizontalAlignment="Center"
+                                         Click="ShowForgot_Click" />
+                        <HyperlinkButton Grid.Column="2"
+                                         Content="{x:Bind L('login.qrLink')}"
+                                         HorizontalAlignment="Center"
+                                         Click="ShowQr_Click" />
+                    </Grid>
+                </StackPanel>
+            </StackPanel>
+            </ScrollViewer>
+        </Grid>
+
+        <!-- ==================== 注册表单（2026-10 按用户要求"照着登录开发"） ====================
+             ★ 点首屏那项「注册新账号」之后出现在**右侧**，外观与登录表单**一模一样**：
+               只有文字与黑线输入、没有卡片 / 底色 / 边框、点进去也不出方框。
+             ★ 那套"覆盖模板的笔"的资源放在**这一层的 Resources 里**（而不是每个控件各写一遍）：
+               资源查找是往下找的，所以层里四个输入框一起生效 ——
+               与登录表单是同一种做法，只是那里控件少、写在控件上更直观。
+             ★ 四个输入框与那个注册按钮都是从注册卡片里**搬**过来的，**名字一个没改**：
+               于是 Register_Click 里的校验、提交、"正在注册…"时的置灰
+               （SetBusy 认的就是 RegisterButton）全都照旧 —— 逻辑一行没动。
+             ★ 提交成功之后走的是**验证邮箱**那一屏（还是原来的卡片，见 Show(verify: true)）：
+               这一步 2026-10 没动，等这一屏定稿再看要不要一起改。 -->
+        <Grid x:Name="RegisterFormLayer" Padding="32,0,32,0" Margin="0,128,0,68" Visibility="Collapsed">
+            <Grid.Resources>
+                <SolidColorBrush x:Key="TextControlBackground" Color="Transparent" />
+                <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent" />
+                <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent" />
+                <SolidColorBrush x:Key="TextControlBackgroundDisabled" Color="Transparent" />
+                <SolidColorBrush x:Key="TextControlBorderBrush" Color="{ThemeResource TextFillColorPrimary}" />
+                <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="{ThemeResource TextFillColorPrimary}" />
+                <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="{ThemeResource TextFillColorPrimary}" />
+                <SolidColorBrush x:Key="TextControlBorderBrushDisabled" Color="{ThemeResource TextFillColorPrimary}" />
+                <SolidColorBrush x:Key="TextControlForeground" Color="{ThemeResource TextFillColorPrimary}" />
+                <SolidColorBrush x:Key="TextControlForegroundPointerOver" Color="{ThemeResource TextFillColorPrimary}" />
+                <SolidColorBrush x:Key="TextControlForegroundFocused" Color="{ThemeResource TextFillColorPrimary}" />
+                <Thickness x:Key="TextControlBorderThemeThickness">1.5</Thickness>
+                <Thickness x:Key="TextControlBorderThemeThicknessFocused">1.5</Thickness>
+            </Grid.Resources>
+
+            <ScrollViewer VerticalScrollBarVisibility="Hidden"
+                          HorizontalScrollBarVisibility="Disabled"
+                          HorizontalScrollMode="Disabled"
+                          SizeChanged="FormScroll_SizeChanged">
+            <StackPanel HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Width="420"
+                        Spacing="4">
+
+                <TextBlock Text="{x:Bind L('login.registerTitle')}"
+                           Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                           FontSize="22"
+                           FontWeight="SemiBold"
+                           TextAlignment="Center"
+                           HorizontalAlignment="Center" />
+
+                <TextBlock Text="{x:Bind L('login.username')}"
+                           Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                           FontSize="13" />
+
+                <TextBox x:Name="RegUsername"
+                         MinHeight="52"
+                         Padding="18,10,18,10"
+                         FontSize="20"
+                         VerticalContentAlignment="Center"
+                         CornerRadius="0"
+                         Background="Transparent"
+                         BorderThickness="1.5"
+                         BorderBrush="{ThemeResource TextFillColorPrimaryBrush}"
+                         Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                         PlaceholderText=""
+                         UseSystemFocusVisuals="False" />
+
+                <TextBlock Text="{x:Bind L('login.email')}"
+                           Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                           FontSize="13" />
+
+                <TextBox x:Name="RegEmail"
+                         MinHeight="52"
+                         Padding="18,10,18,10"
+                         FontSize="20"
+                         VerticalContentAlignment="Center"
+                         CornerRadius="0"
+                         Background="Transparent"
+                         BorderThickness="1.5"
+                         BorderBrush="{ThemeResource TextFillColorPrimaryBrush}"
+                         Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                         PlaceholderText=""
+                         UseSystemFocusVisuals="False" />
+
+                <TextBlock Text="{x:Bind L('login.password')}"
+                           Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                           FontSize="13" />
+
+                <!-- ★★ 眼睛按钮（2026-10 按用户要求"和登录中的一样"）：
+                     做法与登录那颗**逐字相同** —— 按钮压在口令框右端，图标是 Symbol.View（眼睛），
+                     上面压一条 2px、45° 的斜线表示"现在看不到"。
+                     ★ 不必再各连一根线：谁管哪个框，由 TogglePasswordReveal_Click 自己找 ——
+                       口令框是这颗按钮**同一个格子里的兄弟**，斜杠在**按钮自己的内容**里。
+                       所以这里只是复制一份结构，多一个口令框就多一组，代码不用改。 -->
+                <Grid>
+                    <PasswordBox x:Name="RegPassword"
+                                 MinHeight="52"
+                                 Padding="18,10,48,10"
+                                 FontSize="20"
+                                 VerticalContentAlignment="Center"
+                                 CornerRadius="0"
+                                 Background="Transparent"
+                                 BorderThickness="1.5"
+                                 BorderBrush="{ThemeResource TextFillColorPrimaryBrush}"
+                                 Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                 PlaceholderText=""
+                                 PasswordRevealMode="Hidden"
+                                 UseSystemFocusVisuals="False" />
+
+                    <Button Click="TogglePasswordReveal_Click"
+                            HorizontalAlignment="Right"
+                            VerticalAlignment="Center"
+                            Margin="0,0,8,0"
+                            MinWidth="0"
+                            Padding="6,2"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                            UseSystemFocusVisuals="False">
+                        <Grid>
+                            <SymbolIcon Symbol="View" />
+                            <Rectangle Width="2"
+                                       Height="20"
+                                       Fill="{ThemeResource TextFillColorPrimaryBrush}"
+                                       RenderTransformOrigin="0.5,0.5">
+                                <Rectangle.RenderTransform>
+                                    <RotateTransform Angle="45" />
+                                </Rectangle.RenderTransform>
+                            </Rectangle>
+                        </Grid>
+                    </Button>
+                </Grid>
+
+                <TextBlock Text="{x:Bind L('login.confirmPassword')}"
+                           Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                           FontSize="13" />
+
+                <!-- 确认口令：与上面那颗一模一样（同一个处理器，各管各自那个框） -->
+                <Grid>
+                    <PasswordBox x:Name="RegPassword2"
+                                 MinHeight="52"
+                                 Padding="18,10,48,10"
+                                 FontSize="20"
+                                 VerticalContentAlignment="Center"
+                                 CornerRadius="0"
+                                 Background="Transparent"
+                                 BorderThickness="1.5"
+                                 BorderBrush="{ThemeResource TextFillColorPrimaryBrush}"
+                                 Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                 PlaceholderText=""
+                                 PasswordRevealMode="Hidden"
+                                 UseSystemFocusVisuals="False" />
+
+                    <Button Click="TogglePasswordReveal_Click"
+                            HorizontalAlignment="Right"
+                            VerticalAlignment="Center"
+                            Margin="0,0,8,0"
+                            MinWidth="0"
+                            Padding="6,2"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                            UseSystemFocusVisuals="False">
+                        <Grid>
+                            <SymbolIcon Symbol="View" />
+                            <Rectangle Width="2"
+                                       Height="20"
+                                       Fill="{ThemeResource TextFillColorPrimaryBrush}"
+                                       RenderTransformOrigin="0.5,0.5">
+                                <Rectangle.RenderTransform>
+                                    <RotateTransform Angle="45" />
+                                </Rectangle.RenderTransform>
+                            </Rectangle>
+                        </Grid>
+                    </Button>
+                </Grid>
+
+                <!-- 口令规则那一句：它也是"文字"，所以留着（省得填半天被服务端退回来） -->
+                <TextBlock Text="{x:Bind L('login.registerNote')}"
+                           Style="{StaticResource HyCaptionStyle}"
+                           Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                           TextAlignment="Center"
+                           TextWrapping="Wrap" />
+
+                <Button x:Name="RegisterButton"
+                        Style="{StaticResource AccentButtonStyle}"
+                        HorizontalAlignment="Stretch"
+                        MinHeight="44"
+                        Padding="24,8"
+                        Click="Register_Click">
+                    <TextBlock Text="{x:Bind L('login.register')}" />
+                </Button>
+
+                <HyperlinkButton Content="{x:Bind L('login.backToLogin')}"
+                                 HorizontalAlignment="Center"
+                                 Click="CloseForm_Click" />
+            </StackPanel>
+            </ScrollViewer>
+        </Grid>
+
+        <!-- ==================== 找回口令（2026-10 按用户要求"和那两个一样"） ====================
+             ★ 点首屏那项「忘记口令」之后出现在**右侧**，外观与登录 / 注册表单一致：
+               只有文字与黑线输入、没有卡片、点进去也不出方框。
+             ★ 两步（ForgotStep1 / ForgotStep2）是从原来那张卡片里**整块搬**过来的，
+               **名字一个没改**：于是 ShowForgot_Click 里那两句步骤开关照旧有效，
+               SetBusy 认的 ForgotSendButton / ResetButton 也照旧 —— 逻辑一行没动。
+             ★ 说明文字（forgotNote / resetNote）留在各自那一步里：它们也是"文字"，
+               而且少了它们用户不知道接下来会发生什么（发到哪、口令有什么要求）。
+             ★ 那 13 支"笔"照旧写在**层**的 Resources 里（见 RegisterFormLayer 的说明）。 -->
+        <Grid x:Name="ForgotFormLayer" Padding="32,0,32,0" Margin="0,128,0,68" Visibility="Collapsed">
+            <Grid.Resources>
+                <SolidColorBrush x:Key="TextControlBackground" Color="Transparent" />
+                <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent" />
+                <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent" />
+                <SolidColorBrush x:Key="TextControlBackgroundDisabled" Color="Transparent" />
+                <SolidColorBrush x:Key="TextControlBorderBrush" Color="{ThemeResource TextFillColorPrimary}" />
+                <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="{ThemeResource TextFillColorPrimary}" />
+                <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="{ThemeResource TextFillColorPrimary}" />
+                <SolidColorBrush x:Key="TextControlBorderBrushDisabled" Color="{ThemeResource TextFillColorPrimary}" />
+                <SolidColorBrush x:Key="TextControlForeground" Color="{ThemeResource TextFillColorPrimary}" />
+                <SolidColorBrush x:Key="TextControlForegroundPointerOver" Color="{ThemeResource TextFillColorPrimary}" />
+                <SolidColorBrush x:Key="TextControlForegroundFocused" Color="{ThemeResource TextFillColorPrimary}" />
+                <Thickness x:Key="TextControlBorderThemeThickness">1.5</Thickness>
+                <Thickness x:Key="TextControlBorderThemeThicknessFocused">1.5</Thickness>
+            </Grid.Resources>
+
+            <ScrollViewer VerticalScrollBarVisibility="Hidden"
+                          HorizontalScrollBarVisibility="Disabled"
+                          HorizontalScrollMode="Disabled"
+                          SizeChanged="FormScroll_SizeChanged">
+            <StackPanel HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Width="420"
+                        Spacing="10">
+
+                <TextBlock Text="{x:Bind L('login.forgotTitle')}"
+                           Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                           FontSize="24"
+                           FontWeight="SemiBold"
+                           TextAlignment="Center"
+                           HorizontalAlignment="Center" />
+
+                <!-- 第一步：填账号 → 发验证码（这一步露面时 Step2 是藏着的，见 ShowForgot_Click） -->
+                <StackPanel x:Name="ForgotStep1" Spacing="10">
+                    <TextBlock Text="{x:Bind L('login.identifier')}"
+                               Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                               FontSize="13" />
+
+                    <TextBox x:Name="ForgotIdentifier"
+                             MinHeight="52"
+                             Padding="18,10,18,10"
+                             FontSize="20"
+                             VerticalContentAlignment="Center"
+                             CornerRadius="0"
+                             Background="Transparent"
+                             BorderThickness="1.5"
+                             BorderBrush="{ThemeResource TextFillColorPrimaryBrush}"
+                             Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                             PlaceholderText=""
+                             UseSystemFocusVisuals="False" />
+
+                    <TextBlock Text="{x:Bind L('login.forgotNote')}"
+                               Style="{StaticResource HyCaptionStyle}"
+                               Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                               TextAlignment="Center"
+                               TextWrapping="Wrap" />
+
+                    <Button x:Name="ForgotSendButton"
+                            Style="{StaticResource AccentButtonStyle}"
+                            HorizontalAlignment="Stretch"
+                            MinHeight="44"
+                            Padding="24,8"
+                            Click="ForgotSend_Click">
+                        <TextBlock Text="{x:Bind L('login.sendCode')}" />
+                    </Button>
+                </StackPanel>
+
+                <!-- 第二步：验证码 + 新口令（发码成功后由 ForgotSend_Click 放出来） -->
+                <StackPanel x:Name="ForgotStep2" Spacing="10" Visibility="Collapsed">
+                    <TextBlock Text="{x:Bind L('login.verifyCode')}"
+                               Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                               FontSize="13" />
+
+                    <TextBox x:Name="ResetCode"
+                             MinHeight="52"
+                             Padding="18,10,18,10"
+                             FontSize="20"
+                             VerticalContentAlignment="Center"
+                             CornerRadius="0"
+                             Background="Transparent"
+                             BorderThickness="1.5"
+                             BorderBrush="{ThemeResource TextFillColorPrimaryBrush}"
+                             Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                             PlaceholderText=""
+                             CharacterCasing="Upper"
+                             UseSystemFocusVisuals="False" />
+
+                    <TextBlock Text="{x:Bind L('login.newPassword')}"
+                               Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                               FontSize="13" />
+
+                    <PasswordBox x:Name="ResetPassword"
+                                 MinHeight="52"
+                                 Padding="18,10,18,10"
+                                 FontSize="20"
+                                 VerticalContentAlignment="Center"
+                                 CornerRadius="0"
+                                 Background="Transparent"
+                                 BorderThickness="1.5"
+                                 BorderBrush="{ThemeResource TextFillColorPrimaryBrush}"
+                                 Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                 PlaceholderText=""
+                                 PasswordRevealMode="Hidden"
+                                 UseSystemFocusVisuals="False" />
+
+                    <TextBlock Text="{x:Bind L('login.confirmNewPassword')}"
+                               Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                               FontSize="13" />
+
+                    <PasswordBox x:Name="ResetPassword2"
+                                 MinHeight="52"
+                                 Padding="18,10,18,10"
+                                 FontSize="20"
+                                 VerticalContentAlignment="Center"
+                                 CornerRadius="0"
+                                 Background="Transparent"
+                                 BorderThickness="1.5"
+                                 BorderBrush="{ThemeResource TextFillColorPrimaryBrush}"
+                                 Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                 PlaceholderText=""
+                                 PasswordRevealMode="Hidden"
+                                 UseSystemFocusVisuals="False" />
+
+                    <Button x:Name="ResetButton"
+                            Style="{StaticResource AccentButtonStyle}"
+                            HorizontalAlignment="Stretch"
+                            MinHeight="44"
+                            Padding="24,8"
+                            Click="Reset_Click">
+                        <TextBlock Text="{x:Bind L('login.reset')}" />
+                    </Button>
+
+                    <TextBlock Text="{x:Bind L('login.resetNote')}"
+                               Style="{StaticResource HyCaptionStyle}"
+                               Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                               TextAlignment="Center"
+                               TextWrapping="Wrap" />
+                </StackPanel>
+
+                <HyperlinkButton Content="{x:Bind L('login.backToLogin')}"
+                                 HorizontalAlignment="Center"
+                                 Click="CloseForm_Click" />
+            </StackPanel>
+            </ScrollViewer>
+        </Grid>
+
+        <!-- ==================== 扫码登录（2026-10 按用户要求"和那两个一样"） ====================
+             ★ 点首屏那项「扫码登录」之后出现在**右侧**：一张二维码 + 编号 + 状态 + 两个文字链接。
+             ★ 二维码画布（QrCanvas）、编号（QrCodeText）、状态行（QrStatusText）都是从原来那张
+               卡片里**搬**过来的，名字一个没改 —— StartQrAsync / DrawQr / StopQr 照旧。
+             ★ 唯一的"非文字"就是那张二维码本身，而它的**白底是必须的**：
+               深色主题下二维码要是不衬白，摄像头认不出来（外面那条黑线只是让风格一致）。
+             ★ 原来写在屏幕中间的那句"先去网页登录…"（login.subtitle.qr）搬进了这一屏 ——
+               副标题那一行现在只为"验证邮箱"服务（见 Show）。 -->
+        <Grid x:Name="QrFormLayer" Padding="32,0,32,0" Margin="0,128,0,68" Visibility="Collapsed">
+            <ScrollViewer VerticalScrollBarVisibility="Hidden"
+                          HorizontalScrollBarVisibility="Disabled"
+                          HorizontalScrollMode="Disabled"
+                          SizeChanged="FormScroll_SizeChanged">
+            <StackPanel HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Width="420"
+                        Spacing="10">
+
+                <StackPanel Spacing="4">
+                    <TextBlock Text="{x:Bind L('login.qrLink')}"
+                               Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                               FontSize="24"
+                               FontWeight="SemiBold"
+                               TextAlignment="Center"
+                               HorizontalAlignment="Center" />
+
+                    <TextBlock Text="{x:Bind L('login.subtitle.qr')}"
+                               Style="{StaticResource HyCaptionStyle}"
+                               Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                               TextAlignment="Center"
+                               TextWrapping="Wrap" />
+                </StackPanel>
+
+                <!-- ★★ 加载图标（2026-10 按用户要求"给二维码加加载图标动画，纯原生"）：
+                     白框里除了二维码画布，还叠着一个 **ProgressRing** ——
+                     它就是 WinUI 自带的那圈"转圈"（系统控件、系统动画，
+                     我们一行动画代码都不用写，也不用图片资源）。
+                     ★ 转的时机：这一屏刚露出来、票还在路上时转；拿到二维码就停
+                       （见 LoginView.xaml.cs 的 StartQrAsync / StopQr —— 每一条出路都会停）。
+                     ★ IsActive="True" 就是**初始状态**：刚进这一屏时票一定还没到。
+                     ★ IsHitTestVisible="False"：它不该挡着下面任何东西。 -->
+                <Border x:Name="QrBox"
+                        Background="White"
+                        BorderBrush="{ThemeResource TextFillColorPrimaryBrush}"
+                        BorderThickness="2"
+                        CornerRadius="6"
+                        Padding="8"
+                        HorizontalAlignment="Center">
+                    <Grid Width="168" Height="168">
+                        <Canvas x:Name="QrCanvas" Width="168" Height="168" />
+
+                        <ProgressRing x:Name="QrLoading"
+                                      IsActive="True"
+                                      Width="48"
+                                      Height="48"
+                                      IsHitTestVisible="False" />
+                    </Grid>
+                </Border>
+
+                <!-- ★★ 这两行的高度是**写死**的（2026-10 按用户要求"换一张时上方文字与二维码区域
+                     固定不动、不颤动"）：
+                     ★ 为什么必须钉住：这一列是**竖向居中**的（见上面那个 StackPanel）——
+                       只要内容总高度变一点点，整块就会重新居中、上下一起挪。
+                     ★ 换码时这两行本来会忽高忽低：
+                       · 编号会被清空（空 TextBlock 的高度是 0，那一行整个塌掉）；
+                       · 状态那句在"等待扫描……"与各种报错之间字多字少、行数也会变。
+                       两处加起来，上面的标题与二维码就跟着上下抖。
+                     ★ 高度钉住之后，内容总高度从头到尾是同一个数 → 上面的东西一动不动。
+                     ★ 状态那行留 54（约三行小字）：最长的那几条提示也放得下，不会被截掉。 -->
+                <!-- ★ 编号 + 状态**贴在一起**（间距 2）：它们说的是同一件事
+                     （这是哪张票 / 它现在怎么样），拉远反而看不出是一组。
+                     ★ 两个写死的高度照旧保留 —— 它们是"换码时不颤动"的关键。 -->
+                <StackPanel Spacing="2">
+                    <TextBlock x:Name="QrCodeText"
+                               Height="30"
+                               HorizontalAlignment="Center"
+                               TextAlignment="Center"
+                               FontFamily="Consolas"
+                               FontSize="20"
+                               IsTextSelectionEnabled="True"
+                               Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+
+                    <TextBlock x:Name="QrStatusText"
+                               Height="40"
+                               HorizontalAlignment="Stretch"
+                               TextAlignment="Center"
+                               TextWrapping="Wrap"
+                               Style="{StaticResource HyCaptionStyle}"
+                               Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                </StackPanel>
+
+                <StackPanel Orientation="Horizontal"
+                            Spacing="16"
+                            HorizontalAlignment="Center">
+                    <HyperlinkButton Content="{x:Bind L('login.qrRefresh')}"
+                                     Click="QrRefresh_Click" />
+                    <HyperlinkButton Content="{x:Bind L('login.backToLogin')}"
+                                     Click="CloseForm_Click" />
+                </StackPanel>
+            </StackPanel>
+            </ScrollViewer>
+        </Grid>
+
+        <!-- 验证邮箱：与其它表单同一套居中列，不再用旧卡片。 -->
+        <Grid x:Name="VerifyFormLayer" Padding="32,0,32,0" Margin="0,128,0,68" Visibility="Collapsed">
+            <ScrollViewer VerticalScrollBarVisibility="Hidden"
+                          HorizontalScrollBarVisibility="Disabled"
+                          HorizontalScrollMode="Disabled"
+                          SizeChanged="FormScroll_SizeChanged">
+                <StackPanel HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            Width="420"
+                            Spacing="10">
+                    <TextBlock Text="{x:Bind L('login.verifyTitle')}"
+                               Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                               FontSize="24"
+                               FontWeight="SemiBold"
+                               TextAlignment="Center"
+                               HorizontalAlignment="Center" />
+                    <TextBlock x:Name="SubtitleText"
+                               Text=""
+                               Style="{StaticResource HyCaptionStyle}"
+                               TextWrapping="Wrap"
+                               TextAlignment="Center"
+                               HorizontalAlignment="Center" />
+                    <TextBlock x:Name="VerifyHint"
+                               Style="{StaticResource HyCaptionStyle}"
+                               TextAlignment="Center"
+                               TextWrapping="Wrap" />
+                    <TextBlock Text="{x:Bind L('login.verifyCode')}"
+                               Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                               FontSize="13" />
+                    <TextBox x:Name="VerifyCode"
+                             MinHeight="52"
+                             Padding="18,10,18,10"
+                             FontSize="20"
+                             VerticalContentAlignment="Center"
+                             CornerRadius="0"
+                             Background="Transparent"
+                             BorderThickness="1.5"
+                             BorderBrush="{ThemeResource TextFillColorPrimaryBrush}"
+                             Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                             PlaceholderText="{x:Bind L('login.verifyCodeHint')}"
+                             CharacterCasing="Upper"
+                             UseSystemFocusVisuals="False">
+                        <TextBox.Resources>
+                            <SolidColorBrush x:Key="TextControlBackground" Color="Transparent" />
+                            <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent" />
+                            <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent" />
+                            <SolidColorBrush x:Key="TextControlBackgroundDisabled" Color="Transparent" />
+                            <SolidColorBrush x:Key="TextControlBorderBrush" Color="{ThemeResource TextFillColorPrimary}" />
+                            <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="{ThemeResource TextFillColorPrimary}" />
+                            <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="{ThemeResource TextFillColorPrimary}" />
+                            <SolidColorBrush x:Key="TextControlBorderBrushDisabled" Color="{ThemeResource TextFillColorPrimary}" />
+                            <SolidColorBrush x:Key="TextControlForeground" Color="{ThemeResource TextFillColorPrimary}" />
+                            <SolidColorBrush x:Key="TextControlForegroundPointerOver" Color="{ThemeResource TextFillColorPrimary}" />
+                            <SolidColorBrush x:Key="TextControlForegroundFocused" Color="{ThemeResource TextFillColorPrimary}" />
+                            <Thickness x:Key="TextControlBorderThemeThickness">1.5</Thickness>
+                            <Thickness x:Key="TextControlBorderThemeThicknessFocused">1.5</Thickness>
+                        </TextBox.Resources>
+                    </TextBox>
+                    <Button x:Name="VerifyButton"
+                            Style="{StaticResource AccentButtonStyle}"
+                            HorizontalAlignment="Stretch"
+                            MinHeight="44"
+                            Click="Verify_Click">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <SymbolIcon Symbol="Accept" />
+                            <TextBlock Text="{x:Bind L('login.verifyAndEnter')}" />
+                        </StackPanel>
+                    </Button>
+                    <StackPanel Orientation="Horizontal"
+                                Spacing="16"
+                                HorizontalAlignment="Center">
+                        <HyperlinkButton Content="{x:Bind L('login.resend')}"
+                                         Click="ResendCode_Click" />
+                        <HyperlinkButton Content="{x:Bind L('login.backToLogin')}"
+                                         Click="ShowLogin_Click" />
+                    </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+
+        <!-- ==================== 激活这一步（2026-10-15 按用户要求新增） ====================
+             ★★ 位置变了：激活不再是"进了软件之后再去设置里激活"，而是**登录这一步的第二关** ——
+                口令登录（或扫码 / 验证邮箱）成功之后，如果服务器说这个账号还没激活，
+                就停在这一屏让他输密钥；输对了才进软件（见 LoginView.xaml.cs 的
+                EnterWorkspaceOrActivate / ShowActivateForm）。
+             ★★ 为什么这么做（用户要求）：
+                · 密钥与**账号**绑定 —— 激活记录记在服务器上 storage/Activition/<账号>.txt；
+                · 某个账号激活过之后，那以后再登录**不用再激活**（服务器说已激活就直接进去）；
+                · 没激活的账号**进不去软件**（以前是"先进去、三块功能锁着"）。
+             ★ 外观与其它几张表单同源：只有文字与黑线输入框，没有卡片 / 底色 / 边框，
+               点进去也不出方框（那十几支"笔"写在下面这个框自己的 Resources 里）。
+             ★ 这一屏**居中**（其它表单靠右）：左边那列操作这时已经不需要了 ——
+               屏幕上只该有"输入密钥"这一件事（见 ShowActivateForm 里把其它层收起来）。 -->
+        <Grid x:Name="ActivateFormLayer" Padding="32,0,32,0" Margin="0,128,0,68" Visibility="Collapsed">
+            <ScrollViewer VerticalScrollBarVisibility="Hidden"
+                          HorizontalScrollBarVisibility="Disabled"
+                          HorizontalScrollMode="Disabled"
+                          SizeChanged="FormScroll_SizeChanged">
+            <StackPanel HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Width="420"
+                        Spacing="12">
+
+                <TextBlock Text="{x:Bind L('activate.step.title')}"
+                           Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                           FontSize="24"
+                           FontWeight="SemiBold"
+                           TextAlignment="Center"
+                           HorizontalAlignment="Center" />
+
+                <!-- 当前登录的是哪个账号（由 ShowActivateForm 填）：
+                     让他确认"我是在给这个账号激活"，也说明"以前激活过就不用再来了"。 -->
+                <TextBlock x:Name="ActivateAccountText"
+                           Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                           Opacity="0.72"
+                           FontSize="13"
+                           TextAlignment="Center"
+                           TextWrapping="Wrap" />
+
+                <TextBlock Text="{x:Bind L('activate.keyLabel')}"
+                           Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                           FontSize="13" />
+
+                <TextBox x:Name="ActivateKey"
+                         MinHeight="52"
+                         Padding="18,10,18,10"
+                         FontSize="20"
+                         VerticalContentAlignment="Center"
+                         CornerRadius="0"
+                         Background="Transparent"
+                         BorderThickness="1.5"
+                         BorderBrush="{ThemeResource TextFillColorPrimaryBrush}"
+                         Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                         PlaceholderText=""
+                         IsSpellCheckEnabled="False"
+                         IsTextPredictionEnabled="False"
+                         UseSystemFocusVisuals="False">
+                    <TextBox.Resources>
+                        <!-- ★ 与登录表单同一套做法：这几支键才是模板真正用的笔，
+                             全部压成"透明底 + 黑线"，聚焦时厚度也还是 0,0,0,2 ——
+                             所以点进去不会冒方框、也不会整条变蓝。 -->
+                        <SolidColorBrush x:Key="TextControlBackground" Color="Transparent" />
+                        <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent" />
+                        <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent" />
+                        <SolidColorBrush x:Key="TextControlBackgroundDisabled" Color="Transparent" />
+                        <SolidColorBrush x:Key="TextControlBorderBrush" Color="{ThemeResource TextFillColorPrimary}" />
+                        <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="{ThemeResource TextFillColorPrimary}" />
+                        <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="{ThemeResource TextFillColorPrimary}" />
+                        <SolidColorBrush x:Key="TextControlBorderBrushDisabled" Color="{ThemeResource TextFillColorPrimary}" />
+                        <SolidColorBrush x:Key="TextControlForeground" Color="{ThemeResource TextFillColorPrimary}" />
+                        <SolidColorBrush x:Key="TextControlForegroundPointerOver" Color="{ThemeResource TextFillColorPrimary}" />
+                        <SolidColorBrush x:Key="TextControlForegroundFocused" Color="{ThemeResource TextFillColorPrimary}" />
+                        <Thickness x:Key="TextControlBorderThemeThickness">1.5</Thickness>
+                        <Thickness x:Key="TextControlBorderThemeThicknessFocused">1.5</Thickness>
+                    </TextBox.Resources>
+                </TextBox>
+
+                <TextBlock Text="{x:Bind L('activate.keyHint')}"
+                           Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                           Opacity="0.72"
+                           FontSize="12"
+                           TextAlignment="Center"
+                           TextWrapping="Wrap" />
+
+                <StackPanel Spacing="8" Margin="0,4,0,0">
+                    <Button x:Name="ActivateSubmitButton"
+                            Style="{StaticResource AccentButtonStyle}"
+                            HorizontalAlignment="Stretch"
+                            MinHeight="44"
+                            Padding="24,8"
+                            Click="ActivateSubmit_Click">
+                        <!-- ★ 原生加载圈（与登录按钮同一个控件、同一套做法）：
+                             转圈这件事全交给系统控件，View 只负责让它转 / 停（见 SetBusy）。 -->
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <ProgressRing x:Name="ActivateLoading"
+                                          Width="16"
+                                          Height="16"
+                                          IsActive="False"
+                                          Visibility="Collapsed"
+                                          IsHitTestVisible="False"
+                                          VerticalAlignment="Center"
+                                          Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+                            <TextBlock Text="{x:Bind L('activate.submit')}"
+                                       VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+
+                    <!-- 不想激活 / 登错账号 → 退回去换一个（见 ActivateSignOut_Click）。 -->
+                    <HyperlinkButton Content="{x:Bind L('activate.step.signOut')}"
+                                     HorizontalAlignment="Center"
+                                     Click="ActivateSignOut_Click" />
+                </StackPanel>
+            </StackPanel>
+            </ScrollViewer>
+        </Grid>
+
+        <!-- ==================== 右下角：版权 / 版本 + 团队（2026-10 按用户要求） ====================
+             ★ 内容取自 Services/Legal —— 与"学生首页底部那两行"**同一个来源**：
+                 · Legal.RightsText → 版权行（法律信息）
+                 · Legal.NoteText   → 版本号 + 团队署名 + 用途声明
+               版本 / 法律 / 团队这三样都在那两行里，而文案只有一处
+               （Strings/*.json 的 legal.rights / legal.note），改文案不必动代码。
+             ★ 为什么照搬那两个控件名（LegalRights / LegalNote）：与 StudentHubPage 里
+               同名，日后对照/搜索都方便；XAML 里的名字只在各自文件内有效，不会冲突。
+             ★ 颜色跟着这一页走（黑 + 略透明）：页面其它字都是黑的，
+               系统"次要色"在这个强调色底上反而发灰。
+             ★ IsHitTestVisible="False"：这行小字不该挡住任何点击。 -->
+        <!-- ==================== 右上角：语言选择（2026-10 按用户要求） ====================
+             ★ 纯原生：`DropDownButton` + `MenuFlyout` 都是 WinUI 自带的控件，
+               连菜单弹出的那圈动画也是系统自带的 —— 我们一行动画代码都没写，
+               也不需要图片资源。
+             ★ 菜单项在**代码里**按 Loc.Supported 生成（见 BuildLanguageMenu）：
+               这里只留一个空菜单，以后加语言不必动 XAML。
+             ★ 当前语言那一条前面有一个对勾（FontIcon，系统字体里的 U+E73E）。
+             ★ 语言名用"该语言自己的写法"（不翻译），与设置页那边一致。
+             ★★ 顶边距 48 = 标题栏那一条的 40（见 MainWindow.xaml 的 TitleBarHost）
+                + 8 的空隙 —— 这一条必须**大于标题栏高度**，否则就会和右上角那三个
+                最小化/最大化/关闭按钮叠在一起（2026-10 用户报过一次）。
+                标题栏高度若改了，这里跟着改（两处相距很远，所以写在这里备查）。
+             ★★ 2026-10-15 按用户要求：一开始 Opacity="0" —— 与右下角版权行、
+                左下角「开发人员」一样，要等 HSQuant 那行**固定到顶部之后**才淡入
+                （见 LoginView.xaml.cs 的 PlayCornerIntro）。
+                看不见的时候也点不到：IsHitTestVisible="False"，淡入结束才打开。 -->
+        <Grid x:Name="LangPickerHost"
+              HorizontalAlignment="Right"
+              VerticalAlignment="Top"
+              Margin="0,10,22,0"
+              Opacity="0">
+            <Button x:Name="LangButton"
+                    Padding="10,6"
+                    Background="Transparent"
+                    BorderThickness="1.5"
+                    BorderBrush="{ThemeResource TextFillColorPrimaryBrush}"
+                    Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                    CornerRadius="0"
+                    IsHitTestVisible="False"
+                    Click="LangButton_Click">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <SymbolIcon Symbol="Globe" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                    <TextBlock x:Name="LangButtonText"
+                               VerticalAlignment="Center"
+                               FontSize="14"
+                               Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                    <FontIcon Glyph="&#xE70D;" FontSize="12" VerticalAlignment="Center" />
+                </StackPanel>
+            </Button>
+            <Border x:Name="LangListPanel"
+                    VerticalAlignment="Top"
+                    Margin="0,42,0,0"
+                    MinWidth="220"
+                    Padding="4"
+                    Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
+                    BorderBrush="{ThemeResource TextFillColorPrimaryBrush}"
+                    BorderThickness="1.5"
+                    Visibility="Collapsed"
+                    Opacity="0"
+                    RenderTransformOrigin="1,0">
+                <Border.RenderTransform>
+                    <CompositeTransform ScaleX="0.96" ScaleY="0.96" TranslateY="-8" />
+                </Border.RenderTransform>
+                <StackPanel x:Name="LangListItems" Spacing="2" />
+            </Border>
+        </Grid>
+
+        <!-- ★★ Opacity="0"（2026-10-15 按用户要求）：一开始**不亮**。
+             品牌那行 HSQuant 从屏幕正中"写"出来、再上移钉到顶部的整个过程里，
+             屏幕四周必须干干净净 —— 这一处与右上角语言按钮、左下角「开发人员」
+             一起，等它**固定住之后**才由代码淡入
+             （见 LoginView.xaml.cs 的 PlayCornerIntro / ShowCorners）。
+             ★ 用 Opacity 而不是 Visibility：它一直占着位置，露出来时不会引起任何重排。 -->
+        <StackPanel x:Name="LegalGroup"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Bottom"
+                    Margin="24,0,24,12"
+                    Spacing="2"
+                    MaxWidth="520"
+                    Opacity="0"
+                    IsHitTestVisible="False">
+            <TextBlock x:Name="LegalRights"
+                       HorizontalAlignment="Center"
+                       FontSize="12"
+                       TextAlignment="Center"
+                       TextWrapping="Wrap"
+                       Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                       Opacity="0.72" />
+            <TextBlock x:Name="LegalNote"
+                       HorizontalAlignment="Center"
+                       FontSize="11"
+                       TextAlignment="Center"
+                       TextWrapping="Wrap"
+                       Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                       Opacity="0.72" />
+        </StackPanel>
+
+        <!-- ==================== 右下角：「开发人员 | 主要贡献者」（2026-11-27 按用户要求挪到这里） ====================
+             ★ 原来是左下角；现在放到**右下角**——贴着右侧那条滚动条的最右边，
+               位置在"版权 / 版本"那两行**上方**（不与那两行文字重叠）。
+             ★ 点它 → **整个窗口**变黑 + 一屏名单 + 服务器上的片尾曲
+               （那一层见 Views/CreditsPanel，它铺在下面所有层之上）。
+             ★ 纯原生 Button：底色与描边都去掉，只留文字 —— 它看起来是一行小字，
+               但点起来是按钮（有悬停反馈、键盘可达）。
+             ★ 文字写黑：与这一页其它文字同一个理由（底色是强调色毛玻璃，
+               系统深色主题的浅色字在这里根本看不清，所以 LegalGroup 也是写死的黑）。 -->
+        <Button x:Name="CreditsButton"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Bottom"
+                Margin="0,0,0,46"
+                Padding="2,1"
+                Background="Transparent"
+                BorderThickness="0"
+                Opacity="0"
+                IsHitTestVisible="False"
+                Click="Credits_Click"
+                ToolTipService.ToolTip="{x:Bind L('credits.linkTip')}">
+            <TextBlock Text="{x:Bind L('credits.link')}"
+                       FontSize="12"
+                       Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                       Opacity="0.72" />
+        </Button>
+
+        <!-- ==================== 提示条（口令错误 / 注册失败…；2026-11-27 按用户要求） ====================
+             ★ 位置：**登录界面顶部的空白区**（水平居中、距上边 96）。
+               原来是写在居中那一列里的（见上面登录卡片列的说明），那一列整体垂直居中，
+               于是提示条一出现就停在屏幕正中间 —— 用户看到的就是"小窗口弹在中间"，
+               而且它一展开还会把登录卡片往下顶。
+             ★ 为什么是 96：顶部那行品牌 "HSQuant" 钉在离上边 26 的位置，
+               高度约 50；96 正好落在它**下面**、首屏标题与右侧表单**上面**的那条空白带上，
+               两边都不挡。
+             ★ 现在是 RootGrid 上的一个**浮层**：不参与任何列的布局，
+               出现 / 关闭都不会让列表、输入框、卡片挪位置。
+             ★ MaxWidth 420：一句话够放；窗口再窄也不会贴到左右边缘，
+               放不下由 InfoBar 自己折行。
+             ★ 声明在 CreditsPanel **之前**：开发者名单层露出来时仍然能把它盖住
+               （名单层是 RootGrid 最后一个孩子，铺满整窗）。 -->
+        <InfoBar x:Name="Notice"
+                 IsOpen="False"
+                 IsClosable="True"
+                 Severity="Informational"
+                 MaxWidth="420"
+                 Margin="24,124,24,0"
+                 HorizontalAlignment="Center"
+                 VerticalAlignment="Top" />
+
+        <!-- ==================== 开发者那一层（铺满整窗，默认收起） ====================
+             ★★ 放在 RootGrid 的**最后一个孩子**上 —— 最后声明 = 画在最上面，
+                所以它一露出来就把整个登录页（含右下角版权、右上角语言按钮）全盖住，
+                这正是用户要的"整个软件进入黑色背景页面"。
+             ★ 内容与行为全在 Views/CreditsPanel 里：黑底、一组一组出字幕（标题 + 内容）、
+               片尾曲 suger.mp3、右上角「关闭音乐 / 关闭」两个原生按钮、Esc 退出。
+               2026-10-15 按用户要求改过几轮，最后是"只放字幕、一组 = 标题 + 内容"，
+               中途那段视频已经去掉。 -->
+        <views:CreditsPanel x:Name="Credits" Visibility="Collapsed" />
+    </Grid>
+</UserControl>
